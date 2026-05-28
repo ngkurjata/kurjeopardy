@@ -31,6 +31,7 @@ export const PLAYER_CITY = {
 export const ALL_PLAYERS = ['Jonny', 'Nate', 'Stevie', 'Naomi', 'Eberley', 'Kirsten', 'Julia',
   'Helena', 'Mom', 'Dad', 'Carmen', 'Beckett', 'Kevin'];
 export const MIN_GAMES = 5;
+export const OPPONENT_PRESSURE = 0.25;
 
 // player rating = avg of (score / curve) over ALL their games.
 export function computeRatings(couches) {
