@@ -1,10 +1,24 @@
 export const AV_COLORS = {
-  Jonny: '#c0392b', Julia: '#cd6d3a', Mom: '#a8478b', Dad: '#7d5a3c',
+  Jonny: '#c0392b', Julia: '#cd6d3a', Jackie: '#a8478b', Paul: '#7d5a3c',
   Carmen: '#b5654d', Beckett: '#8e5a9e', Naomi: '#27ae60', Stevie: '#16895a',
   Nate: '#2980b9', Eberley: '#3a7bb5', Kirsten: '#5566c0', Helena: '#4a8fb0', Kevin: '#557799'
 };
 
 export const initials = n => n.slice(0, 2).toUpperCase();
+
+// Build a YYYY-MM-DD string from local clock — never use new Date().toISOString() for dates.
+export function localToday() {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+}
+
+// Format a percentage index value as e.g. "+12%" or "-7%".
+export function fmtIdx(v) {
+  const r = Math.round(v);
+  return (r > 0 ? '+' : '') + r + '%';
+}
+// Green for at/above expectation, red for below.
+export const idxColor = v => v >= 0 ? 'var(--green)' : 'var(--red)';
 
 export function fmtDate(d) {
   const [y, m, day] = d.split('-');
@@ -17,8 +31,16 @@ export const Ico = {
   plus: <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>,
   chart: <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="7"/><rect x="13" y="6" width="3" height="12"/><rect x="19" y="14" width="3" height="4" transform="translate(-1 0)"/></svg>,
   chat: <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 11.5a8.38 8.38 0 01-8.5 8.5 8.5 8.5 0 01-3.8-.9L3 21l1.9-5.7A8.38 8.38 0 014 11.5 8.5 8.5 0 1121 11.5z"/></svg>,
-  city: <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg>
+  city: <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg>,
+  pencil: <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 3a2.828 2.828 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>,
 };
+
+// Returns true if the date is within 7 days of today (inclusive).
+export function isEditable(date) {
+  const today = localToday();
+  const diff = (new Date(today + 'T00:00:00') - new Date(date + 'T00:00:00')) / (1000 * 60 * 60 * 24);
+  return diff >= 0 && diff <= 7;
+}
 
 export function Avatar({ name, size = 38 }) {
   return (
@@ -37,7 +59,7 @@ export function weekKey(d) {
   const dt = new Date(d + 'T00:00:00');
   const day = (dt.getDay() + 6) % 7; // Mon=0
   dt.setDate(dt.getDate() - day);
-  return dt.toISOString().slice(0, 10);
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
 }
 
 export const monthKey = d => d.slice(0, 7);
