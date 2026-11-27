@@ -69,3 +69,35 @@ export async function insertGame(date, couches, playerCityFn) {
   const { error } = await supabase.from('games').insert(rows);
   if (error) throw error;
 }
+
+// ── Rulings ──────────────────────────────────────────────────────────────────
+// Tables and the resolve_ruling() function are created by rulings_setup.sql.
+
+// All rulings, newest first, each with its votes: [{ ..., votes: [{ voter, vote }] }]
+export async function fetchRulings() {
+  const [{ data: rulings, error: e1 }, { data: votes, error: e2 }] = await Promise.all([
+    supabase.from('rulings').select('*').order('created_at', { ascending: false }).limit(100),
+    supabase.from('ruling_votes').select('ruling_id, voter, vote'),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+  return rulings.map(r => ({ ...r, votes: votes.filter(v => v.ruling_id === r.id) }));
+}
+
+export async function askRuling({ date, player, answer, said, note }) {
+  const { error } = await supabase.from('rulings').insert({ date, player, answer, said, note: note || null });
+  if (error) throw error;
+}
+
+export async function castVote(rulingId, voter, vote) {
+  const { error } = await supabase.from('ruling_votes')
+    .upsert({ ruling_id: rulingId, voter, vote }, { onConflict: 'ruling_id,voter' });
+  if (error) throw error;
+}
+
+// Asks the database to decide the ruling if it's ready. Returns 'open' | 'passed' | 'denied'.
+export async function resolveRuling(rulingId) {
+  const { data, error } = await supabase.rpc('resolve_ruling', { rid: rulingId });
+  if (error) throw error;
+  return data;
+}

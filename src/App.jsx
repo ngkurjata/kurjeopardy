@@ -2,22 +2,41 @@ import { useState, useEffect } from 'react';
 import { fmtDate, Ico } from './components/shared.jsx';
 import { buildRatingMap, ALL_PLAYERS, PLAYER_CITY } from './model.js';
 import { fetchGames, fetchPlayers } from './db.js';
-import LeaderboardView from './components/LeaderboardView.jsx';
+import { getMe, setMe as saveMe } from './viewer.js';
+import WhoAreYouModal from './components/WhoAreYouModal.jsx';
+import StandingsView from './components/StandingsView.jsx';
 import EntryView from './components/EntryView.jsx';
-import ChatView from './components/ChatView.jsx';
+import RulingsView from './components/RulingsView.jsx';
+import NightResultsView from './components/NightResultsView.jsx';
 
 // Seed the players list with the hardcoded roster so the UI is never blank
 // while the DB fetch is in-flight.
 const INITIAL_PLAYERS = ALL_PLAYERS.map(name => ({ name, city: PLAYER_CITY[name] || 'DC' }));
 
 export default function App() {
-  const [tab, setTab] = useState('board');
+  // Home is starting a game.
+  const [tab, setTab] = useState('entry');
   const [toast, setToast] = useState('');
   const [couches, setCouches] = useState(null);
   const [ratingMap, setRatingMap] = useState({});
   const [lastDate, setLastDate] = useState('');
   const [players, setPlayers] = useState(INITIAL_PLAYERS);
   const [editTarget, setEditTarget] = useState(null); // { date, couches } | null
+  const [me, setMeState] = useState(getMe);           // who's viewing on this device
+  const [askWho, setAskWho] = useState(() => !getMe());
+  // After a game: ask about rulings, then show that night's results.
+  const [askRulings, setAskRulings] = useState(null); // date | null
+  const [rulingDate, setRulingDate] = useState(null);  // prefill for Ask for a Ruling
+  const [resultsDate, setResultsDate] = useState(null);
+
+  function showResults(date) { setResultsDate(date); setRulingDate(null); setTab('results'); }
+  function startRuling(date) { setRulingDate(date); setTab('rulings'); }
+
+  function chooseMe(name) {
+    saveMe(name);
+    setMeState(name);
+    setAskWho(false);
+  }
 
   async function reload() {
     const [data, pList] = await Promise.all([fetchGames(), fetchPlayers()]);
@@ -33,7 +52,7 @@ export default function App() {
     const n = couchData.reduce((s, c) => s + Object.keys(c.players).length, 0);
     setToast(`Logged ${n} score${n > 1 ? 's' : ''} for ${fmtDate(date)} ✓`);
     setTimeout(() => setToast(''), 2600);
-    setTab('board');
+    setAskRulings(date);
   }
 
   function handleEdit(date) {
@@ -79,8 +98,12 @@ export default function App() {
           lastDate={lastDate}
           ratingMap={ratingMap}
           players={players}
+          couches={couches}
+          me={me}
+          onChangeMe={() => setAskWho(true)}
         />
         {toast && <div className="toast">{toast}</div>}
+        {askWho && <WhoAreYouModal players={players} me={me} onPick={chooseMe} onSkip={() => setAskWho(false)} />}
       </>
     );
   }
@@ -92,19 +115,41 @@ export default function App() {
         <div className="tagline">The Kurjata Family League</div>
       </header>
 
-      {tab === 'board' && <LeaderboardView couches={couches} ratingMap={ratingMap} lastDate={lastDate} players={players} onEdit={handleEdit} />}
-      {tab === 'entry' && <EntryView onSubmit={handleSaved} reload={reload} lastDate={lastDate} ratingMap={ratingMap} players={players} />}
-      {tab === 'chat' && <ChatView />}
+      {tab === 'board' && <StandingsView couches={couches} ratingMap={ratingMap} lastDate={lastDate} onEdit={handleEdit} />}
+      {tab === 'entry' && <EntryView onSubmit={handleSaved} reload={reload} lastDate={lastDate} ratingMap={ratingMap} players={players}
+        couches={couches} me={me} onChangeMe={() => setAskWho(true)} />}
+      {tab === 'rulings' && <RulingsView key={rulingDate || 'rulings'} me={me} onChangeMe={() => setAskWho(true)}
+        couches={couches} reload={reload} startAskDate={rulingDate}
+        onAskDone={rulingDate ? () => showResults(rulingDate) : null} />}
+      {tab === 'results' && resultsDate && <NightResultsView date={resultsDate} couches={couches} ratingMap={ratingMap}
+        onRuling={() => startRuling(resultsDate)} onDone={() => setTab('board')} />}
+
+      {askRulings && (
+        <div className="modal-back">
+          <div className="modal-box" style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 36 }}>⚖️</div>
+            <div className="modal-title" style={{ marginTop: 6 }}>Need any rulings?</div>
+            <div className="modal-text">Anyone say something close that should count?</div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button className="pp" style={{ flex: 1, padding: '12px 0' }}
+                onClick={() => { const d = askRulings; setAskRulings(null); showResults(d); }}>No, show results</button>
+              <button className="big-btn" style={{ flex: 1, marginTop: 0, padding: '12px 0', fontSize: 14 }}
+                onClick={() => { const d = askRulings; setAskRulings(null); startRuling(d); }}>Yes</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && <div className="toast">{toast}</div>}
+      {askWho && <WhoAreYouModal players={players} me={me} onPick={chooseMe} onSkip={() => setAskWho(false)} />}
 
       <nav>
+        <button className={tab === 'entry' ? 'on' : ''} onClick={() => setTab('entry')}>
+          {Ico.plus}<span>Play</span></button>
         <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>
           {Ico.trophy}<span>Standings</span></button>
-        <button className={tab === 'entry' ? 'on' : ''} onClick={() => setTab('entry')}>
-          {Ico.plus}<span>Add Scores</span></button>
-        <button className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>
-          {Ico.chat}<span>Chat</span></button>
+        <button className={tab === 'rulings' ? 'on' : ''} onClick={() => setTab('rulings')}>
+          {Ico.gavel}<span>Rulings</span></button>
       </nav>
     </>
   );

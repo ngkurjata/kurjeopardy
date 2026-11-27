@@ -49,14 +49,19 @@ export const ALL_PLAYERS = ['Jonny', 'Nate', 'Stevie', 'Naomi', 'Eberley', 'Kirs
   'Helena', 'Jackie', 'Paul', 'Carmen', 'Beckett', 'Kevin'];
 export const MIN_GAMES = 5;
 
+// Rolling form window: a rating averages only a player's most recent N games.
+// Older games drop out entirely, so ratings track current form instead of
+// ossifying into a lifetime average.
+export const RATING_WINDOW = 20;
+
 // ---------------------------------------------------------------------------
 // Change 1: Share-based "solo-equivalent" rating
 // ---------------------------------------------------------------------------
 // For each game: share = player_score / couch_total (equal split if total = 0).
 // Solo-equivalent for that game = share * SOLO_BENCHMARK.
-// Player rating = mean(solo_equivalent) over all their games.
-// This produces a number in the same units as a solo score, and correctly
-// penalises weak players regardless of who they sit with.
+// Player rating = mean(solo_equivalent) over their most recent RATING_WINDOW
+// games.  This produces a number in the same units as a solo score, correctly
+// penalises weak players regardless of who they sit with, and tracks form.
 
 // ---------------------------------------------------------------------------
 // Change 2: Locked historical ratings (as-of)
@@ -70,16 +75,19 @@ export const MIN_GAMES = 5;
 // Return value: { 'YYYY-MM-DD': { playerName: { rating, games }, … }, … }
 //   where the value for date D is derived from games with date < D.
 //
+// The rating averages only the last RATING_WINDOW solo-equivalents; `games` is
+// the player's lifetime count (it drives the provisional flag, not the rating).
 export function buildRatingMap(couches) {
   const dates = [...new Set(couches.map(c => c.date))].sort();
-  const acc = {}; // { playerName: { sum: number, n: number } }
+  const acc = {}; // { playerName: { recent: number[], total: number } }
   const ratingMap = {};
 
   for (const date of dates) {
     // Snapshot BEFORE processing this date → used when computing date's results.
     const snapshot = {};
     for (const nm in acc) {
-      snapshot[nm] = { rating: acc[nm].sum / acc[nm].n, games: acc[nm].n };
+      const { recent, total } = acc[nm];
+      snapshot[nm] = { rating: recent.reduce((a, b) => a + b, 0) / recent.length, games: total };
     }
     ratingMap[date] = snapshot;
 
@@ -90,9 +98,11 @@ export function buildRatingMap(couches) {
       for (const p of couch.players) {
         const share = couchTotal > 0 ? p.score / couchTotal : 1 / n;
         const soloEq = share * SOLO_BENCHMARK;
-        if (!acc[p.name]) acc[p.name] = { sum: 0, n: 0 };
-        acc[p.name].sum += soloEq;
-        acc[p.name].n++;
+        if (!acc[p.name]) acc[p.name] = { recent: [], total: 0 };
+        const a = acc[p.name];
+        a.recent.push(soloEq);
+        if (a.recent.length > RATING_WINDOW) a.recent.shift();
+        a.total++;
       }
     }
   }
@@ -111,13 +121,12 @@ function ratingForPlayer(name, snapshot) {
 // ---------------------------------------------------------------------------
 // dayResults — compute per-player results for a single date.
 //
-// Expected score formula (Change 1):
-//   couchTotalExpected = n * fc(n)           (what the whole couch "should" score)
-//   sumSoloEq          = Σ rating[player]    (total solo-equivalent on the couch)
-//   expected[player]   = (rating[player] / sumSoloEq) * couchTotalExpected
+// expected = the player's target score for the night, from expectedScore():
+//   rating * (rating / (rating + OPPONENT_PRESSURE * Σ others))
+// Solo this is just the rating; each couch-mate pulls it down, stronger ones more.
 //
-// For a solo game this simplifies to: expected = rating (correct).
-// Highest-rated player always gets the highest expected score on any couch.
+// index = score - expected, i.e. raw points above/below target. Same units as
+// the score itself, so a +3 night means the same thing for every player.
 //
 // ratingMap must be the map returned by buildRatingMap.
 // ---------------------------------------------------------------------------
@@ -132,7 +141,8 @@ export function dayResults(date, couches, ratingMap) {
       const r = playerRatings[i];
       const otherRatings = playerRatings.filter((_, j) => j !== i).map(x => x.rating);
       const expected = expectedScore(r.rating, otherRatings);
-      const index = expected > 0 ? ((p.score / expected) - 1) * 100 : 0;
+      // Index = raw points above/below target, in the same units as the score.
+      const index = p.score - expected;
       out.push({
         name: p.name, city: p.city, score: p.score, size: n,
         expected, index, provisional: r.provisional, games: r.games,

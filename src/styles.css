@@ -118,12 +118,17 @@ nav button.on .ico{filter:drop-shadow(0 0 6px rgba(255,204,51,.6));}
 /* ---------- score entry ---------- */
 .field-label{font-family:'Oswald',sans-serif;font-weight:600;letter-spacing:1px;
   font-size:11px;text-transform:uppercase;color:var(--gold-soft);margin:14px 4px 7px;}
-.player-pick{display:flex;flex-wrap:wrap;gap:7px;}
+.player-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:7px;}
+.player-pick .pp{padding:9px 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .pp{font-family:'Oswald',sans-serif;font-weight:600;font-size:13px;
   padding:8px 13px;border-radius:9px;border:1.5px solid var(--line);
   background:var(--jeop-darker);color:#9aa1d8;cursor:pointer;transition:.12s;}
 .pp.sel{background:linear-gradient(180deg,var(--jeop-blue),var(--jeop-deep));
   color:var(--gold-bright);border-color:var(--gold);}
+.pp.mine:not(.sel){border-color:rgba(232,190,90,.55);color:#e6e9ff;
+  background:linear-gradient(180deg,#141d6e,var(--jeop-darker));}
+.pp-divider{grid-column:1/-1;font-family:'Oswald',sans-serif;font-size:10.5px;font-weight:600;
+  letter-spacing:1.2px;text-transform:uppercase;color:#6c74b8;margin:4px 0 -1px;}
 .score-row{display:flex;align-items:center;gap:10px;margin-bottom:9px;
   background:var(--jeop-darker);border:1px solid var(--line);border-radius:11px;
   padding:9px 11px;}
@@ -225,3 +230,111 @@ nav button.on .ico{filter:drop-shadow(0 0 6px rgba(255,204,51,.6));}
 .dr-sub{font-size:10px;color:#8088c8;}
 .dr-idx{font-family:'Anton',sans-serif;font-size:15px;color:var(--gold-bright);
   flex-shrink:0;min-width:30px;text-align:right;}
+
+/* ---------- rulings ---------- */
+select.date-in{appearance:none;-webkit-appearance:none;}
+.ruling-form .field-label{margin-top:12px;}
+.ruling-form-title{font-family:'Oswald',sans-serif;font-weight:700;font-size:15px;letter-spacing:1.5px;
+  text-transform:uppercase;color:var(--gold-soft);}
+.ruling-head{display:flex;align-items:center;gap:10px;}
+.ruling-who{font-family:'Oswald',sans-serif;font-weight:600;font-size:15px;color:#e6e9ff;}
+.ruling-date{font-size:11.5px;color:#8088c8;}
+.ruling-badge{font-family:'Oswald',sans-serif;font-weight:600;font-size:11px;letter-spacing:.5px;
+  text-transform:uppercase;padding:4px 9px;border-radius:20px;white-space:nowrap;border:1px solid var(--line);color:var(--gold-soft);}
+.ruling-badge.passed{background:rgba(63,174,106,.18);border-color:var(--green);color:#7fe0a3;}
+.ruling-badge.denied{background:rgba(217,80,74,.15);border-color:var(--red);color:#f0938e;}
+.ruling-said{margin:12px 0 4px;padding:10px 12px;background:var(--jeop-darker);border:1px solid var(--line);
+  border-radius:10px;font-size:14px;line-height:1.55;color:#dfe2ff;}
+.ruling-said .lbl{display:inline-block;width:58px;font-family:'Oswald',sans-serif;font-size:10.5px;
+  letter-spacing:1px;text-transform:uppercase;color:var(--gold-soft);}
+.ruling-note{margin-top:6px;font-style:italic;color:#a9afe6;font-size:13px;}
+.ruling-votes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;}
+.ruling-votes .pp{padding:10px 0;font-size:14px;}
+.ruling-votes .vote-no.sel{background:linear-gradient(180deg,#7a1f1b,#3a0d0b);border-color:var(--red);color:#ffd2cf;}
+.ruling-tally{margin-top:10px;font-size:12.5px;color:#a9afe6;text-align:center;}
+.ruling-voters{margin-top:8px;font-size:12px;color:#8088c8;text-align:center;}
+.ruling.denied,.ruling.passed{opacity:.92;}
+
+/* Today / Yesterday / Custom date picker */
+.date-choice{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;}
+.date-choice .pp{padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:14px;}
+.date-choice .dc-sub{font-family:'Libre Franklin',sans-serif;font-weight:400;font-size:11px;opacity:.75;}
+
+/* ---------- live tally on Add Scores ---------- */
+.score-row .vs-line{font-family:'Libre Franklin',sans-serif;font-weight:400;font-size:11.5px;color:#a9afe6;margin-top:1px;}
+.score-row.leading{border-color:var(--gold);box-shadow:0 0 12px rgba(255,204,51,.15);}
+.modal-back{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;display:flex;align-items:center;
+  justify-content:center;padding:0 20px;}
+.modal-box{background:linear-gradient(160deg,var(--panel),var(--jeop-deep));border:1px solid var(--line);
+  border-radius:16px;padding:22px 18px;width:100%;max-width:360px;box-shadow:0 12px 40px rgba(0,0,0,.6);}
+.modal-title{font-family:'Oswald',sans-serif;font-weight:700;font-size:15px;letter-spacing:1.5px;
+  text-transform:uppercase;color:var(--gold-soft);margin-bottom:12px;}
+.modal-text{font-size:13.5px;color:var(--text);line-height:1.5;margin-bottom:20px;}
+
+/* ---------- play: pick players, then score ---------- */
+.lfg-title{font-family:'Anton',sans-serif;font-size:34px;letter-spacing:1px;color:var(--gold-bright);
+  text-shadow:0 0 18px rgba(255,204,51,.35);margin:2px 0 2px;line-height:1.1;}
+.lfg-title span{display:block;font-family:'Oswald',sans-serif;font-weight:600;font-size:16px;letter-spacing:2px;
+  text-transform:uppercase;color:#e6e9ff;text-shadow:none;margin-top:4px;}
+.game-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:2px 2px 4px;}
+.gh-date{font-family:'Anton',sans-serif;font-size:28px;color:var(--gold-bright);letter-spacing:.5px;line-height:1.1;}
+.gh-sub{font-size:12px;color:#a9afe6;margin-top:3px;}
+.gh-change{font-family:'Oswald',sans-serif;font-weight:600;font-size:12px;letter-spacing:1px;text-transform:uppercase;
+  color:var(--gold-soft);cursor:pointer;padding:6px 10px;border:1px solid var(--line);border-radius:8px;white-space:nowrap;margin-top:4px;}
+
+/* Play screen scoring: big name bar with big +/− underneath */
+.play-card{margin-bottom:12px;padding:12px;border-radius:14px;border:1.5px solid var(--line);
+  background:linear-gradient(160deg,var(--panel),var(--jeop-deep));}
+.play-card.leading{border-color:var(--gold);box-shadow:0 0 14px rgba(255,204,51,.18);}
+.play-top{display:flex;align-items:center;gap:12px;}
+.play-info{flex:1;min-width:0;}
+.play-name{font-family:'Oswald',sans-serif;font-weight:700;font-size:20px;letter-spacing:.5px;color:#e6e9ff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.play-card .vs-line{font-size:12.5px;color:#a9afe6;margin-top:1px;}
+.play-score{font-family:'Anton',sans-serif;font-size:40px;line-height:1;color:var(--gold-bright);min-width:50px;text-align:right;}
+.play-btns{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:12px;}
+.play-btns button{height:56px;border-radius:12px;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:700;font-size:34px;line-height:1;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .06s;}
+.play-btns button:active{transform:scale(.97);}
+.play-minus{background:var(--jeop-darker);border:1.5px solid var(--line);color:#a9afe6;}
+.play-minus:disabled{opacity:.35;}
+.play-plus{background:linear-gradient(180deg,var(--gold-bright),var(--gold));border:none;color:#1a1200;
+  box-shadow:0 4px 14px rgba(255,204,51,.25);}
+
+/* Who's playing: one player per row, full-width buttons */
+.player-pick.list{grid-template-columns:1fr;gap:8px;}
+.player-pick.list .pp{position:relative;padding:14px 16px;font-size:17px;letter-spacing:.5px;border-radius:12px;}
+.player-pick.list .pp-check{position:absolute;right:18px;top:50%;transform:translateY(-50%);color:var(--gold-bright);font-size:18px;}
+.player-pick.list .pp-divider{margin:10px 0 2px;}
+.big-btn.start-sticky{position:sticky;bottom:12px;z-index:5;box-shadow:0 6px 24px rgba(0,0,0,.6),0 0 18px rgba(255,204,51,.25);}
+
+/* Drag to reorder on the score screen */
+.drag-handle{touch-action:none;cursor:grab;user-select:none;color:#6c74b8;font-size:18px;letter-spacing:-3px;
+  padding:10px 8px 10px 2px;margin:-10px -4px -10px -4px;line-height:1;}
+.drag-handle:active{cursor:grabbing;color:var(--gold-soft);}
+.play-card.dragging{position:relative;z-index:10;box-shadow:0 12px 30px rgba(0,0,0,.6);border-color:var(--gold-soft);}
+
+/* ---------- standings: night results + medal tables ---------- */
+.night-nav{display:flex;align-items:center;gap:10px;margin:14px 0 10px;}
+.nn-arrow{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--jeop-darker);
+  color:var(--gold-bright);font-size:24px;line-height:1;cursor:pointer;}
+.nn-arrow:disabled{opacity:.25;cursor:default;}
+.nn-mid{flex:1;text-align:center;}
+.nn-date{font-family:'Anton',sans-serif;font-size:24px;color:var(--gold-bright);letter-spacing:.5px;line-height:1.1;}
+.nn-sub{font-size:11.5px;color:#a9afe6;margin-top:2px;}
+.medal-table{padding:4px 0;}
+.mt-row{display:grid;grid-template-columns:1fr 34px 34px 34px 42px;align-items:center;gap:2px;padding:9px 12px;
+  border-bottom:1px solid rgba(212,160,23,.12);}
+.mt-row:last-child{border-bottom:none;}
+.mt-head{font-family:'Oswald',sans-serif;font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase;
+  color:var(--gold-soft);padding-top:6px;padding-bottom:6px;}
+.mt-row > div:not(.mt-name){text-align:center;font-family:'Oswald',sans-serif;font-weight:600;font-size:16px;}
+.mt-name{display:flex;align-items:center;gap:9px;min-width:0;}
+.mt-rank{font-family:'Anton',sans-serif;font-size:15px;width:16px;text-align:center;color:#8088c8;}
+.mt-rank.r1{color:var(--gold-bright);} .mt-rank.r2{color:#cdd2f0;} .mt-rank.r3{color:#c8915a;}
+.mt-nm{display:flex;flex-direction:column;font-family:'Oswald',sans-serif;font-weight:600;font-size:15px;color:#e6e9ff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mt-nights{font-family:'Libre Franklin',sans-serif;font-weight:400;font-size:10.5px;color:#8088c8;}
+.mt-g{color:var(--gold-bright);} .mt-s{color:#cdd2f0;} .mt-b{color:#d49a62;} .mt-0{color:#3d4488;}
+.mt-row > .mt-pts{font-family:'Anton',sans-serif !important;font-size:20px !important;color:var(--gold-bright);text-align:right !important;}
+.mt-head > .mt-pts{font-family:'Oswald',sans-serif !important;font-size:11px !important;color:var(--gold-soft);}
