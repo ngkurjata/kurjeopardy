@@ -53,6 +53,12 @@ export async function replaceDay(date, couches, playerCityFn) {
   await insertGame(date, couches, playerCityFn);
 }
 
+// Delete every couch and score for a date.
+export async function deleteDay(date) {
+  const { error } = await supabase.from('games').delete().eq('date', date);
+  if (error) throw error;
+}
+
 // Insert game results. `playerCityFn` is an optional (name => city) lookup;
 // falls back to the hardcoded PLAYER_CITY map for known players.
 export async function insertGame(date, couches, playerCityFn) {

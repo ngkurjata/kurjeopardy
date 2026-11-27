@@ -67,6 +67,13 @@ export default function App() {
     setTab('board');
   }
 
+  function handleEditDeleted(date) {
+    setToast(`Deleted ${fmtDate(date)} ✓`);
+    setTimeout(() => setToast(''), 2600);
+    setEditTarget(null);
+    setTab('board');
+  }
+
   if (!couches) {
     return (
       <>
@@ -94,6 +101,7 @@ export default function App() {
           editCouches={editTarget.couches}
           onCancel={() => setEditTarget(null)}
           onSubmit={handleEditSaved}
+          onDeleted={handleEditDeleted}
           reload={reload}
           lastDate={lastDate}
           ratingMap={ratingMap}

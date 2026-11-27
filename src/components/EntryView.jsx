@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef, Fragment } from 'react';
 import { PLAYER_CITY } from '../model.js';
 import { goalScore, snapshotForDate } from '../targets.js';
 import { loadDraft, saveDraft } from '../draft.js';
-import { insertGame, addPlayer, replaceDay } from '../db.js';
+import { insertGame, addPlayer, replaceDay, deleteDay } from '../db.js';
 import { Avatar, fmtDate, localToday, DateChoice } from './shared.jsx';
 import { orderPlayersFor } from '../viewer.js';
 
@@ -112,7 +112,7 @@ function AddPlayerModal({ players, onAdd, onCancel }) {
 // ── Main EntryView ────────────────────────────────────────────────────────────
 export default function EntryView({ onSubmit, reload, lastDate, ratingMap, players,
   couches: history = [], me = '', onChangeMe = null,
-  editDate = null, editCouches = null, onCancel = null }) {
+  editDate = null, editCouches = null, onCancel = null, onDeleted = null }) {
   const isEditMode = !!editDate;
   // Resume an in-progress game saved on this phone, if there is one.
   const [draft] = useState(() => (editDate ? null : loadDraft()));
@@ -135,6 +135,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const [showAddPlayer, setShowAddPlayer] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   // New games are two steps: pick who's playing, then keep score (live or at the end).
   const [step, setStep] = useState(() => (draft ? 'score' : 'pick'));
   const picking = !isEditMode && step === 'pick';
@@ -248,6 +249,20 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       onSubmit(date, couches);
     } catch (e) {
       alert('Failed to update scores: ' + (e.message || e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function doDeleteDay() {
+    setShowDeleteConfirm(false);
+    setSubmitting(true);
+    try {
+      await deleteDay(date);
+      await reload();
+      onDeleted?.(date);
+    } catch (e) {
+      alert('Failed to delete game: ' + (e.message || e));
     } finally {
       setSubmitting(false);
     }
@@ -421,6 +436,12 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           onClick={handleSubmitClick}>
           {submitting ? 'Saving…' : isEditMode ? 'Update Scores' : 'Submit Scores'}
         </button>
+        {isEditMode && onDeleted && (
+          <div className="hint" style={{ textAlign: 'center' }}>
+            <span style={{ color: 'var(--red)', cursor: 'pointer', textDecoration: 'underline' }}
+              onClick={() => !submitting && setShowDeleteConfirm(true)}>🗑 Delete this game night</span>
+          </div>
+        )}
         {!isEditMode && anyScored && (
           <div className="hint">
             Scores are saved on this phone as you go. ·{' '}
@@ -476,6 +497,40 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
               <button className="big-btn"
                 style={{ flex: 2, marginTop: 0, padding: '11px 0', fontSize: 14 }}
                 onClick={doReplaceDay}>Replace</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeleteConfirm && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)',
+          zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          padding: '0 20px',
+        }}>
+          <div style={{
+            background: 'linear-gradient(160deg,var(--panel),var(--jeop-deep))',
+            border: '1px solid var(--line)', borderRadius: 16,
+            padding: '22px 18px', width: '100%', maxWidth: 360,
+            boxShadow: '0 12px 40px rgba(0,0,0,0.6)',
+          }}>
+            <div style={{
+              fontFamily: "'Oswald',sans-serif", fontWeight: 700, fontSize: 15,
+              letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--gold-soft)',
+              marginBottom: 12,
+            }}>Delete this game?</div>
+            <div style={{
+              fontFamily: "'Oswald',sans-serif", fontSize: 13, color: 'var(--text)',
+              lineHeight: 1.5, marginBottom: 20,
+            }}>
+              This removes every couch and score for {fmtDate(date)}. It can't be undone.
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button className="pp" style={{ flex: 1, padding: '11px 0' }}
+                onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
+              <button className="pp"
+                style={{ flex: 1, padding: '11px 0', borderColor: 'var(--red)', color: '#f0938e' }}
+                onClick={doDeleteDay}>Delete</button>
             </div>
           </div>
         </div>
