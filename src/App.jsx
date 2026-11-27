@@ -115,7 +115,7 @@ export default function App() {
         <div className="tagline">The Kurjata Family League</div>
       </header>
 
-      {tab === 'board' && <StandingsView couches={couches} ratingMap={ratingMap} lastDate={lastDate} onEdit={handleEdit} />}
+      {tab === 'board' && <StandingsView couches={couches} ratingMap={ratingMap} lastDate={lastDate} onEdit={handleEdit} me={me} />}
       {tab === 'entry' && <EntryView onSubmit={handleSaved} reload={reload} lastDate={lastDate} ratingMap={ratingMap} players={players}
         couches={couches} me={me} onChangeMe={() => setAskWho(true)} />}
       {tab === 'rulings' && <RulingsView key={rulingDate || 'rulings'} me={me} onChangeMe={() => setAskWho(true)}

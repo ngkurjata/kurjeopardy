@@ -27,7 +27,11 @@ function Badge({ scope, k }) {
     : <div className={`avatar city-${k}`} style={{ width: 34, height: 34, fontSize: 12 }}>{k}</div>;
 }
 
-export default function StandingsView({ couches, ratingMap, lastDate, onEdit }) {
+// The league admin can edit any night; everyone else only the last 7 days.
+// (Based on the "Who are you?" name, so it's a convenience, not security.)
+const ADMIN = 'Nate';
+
+export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me = '' }) {
   const [scope, setScope] = useState('ind');   // ind | city
   const [mode, setMode] = useState('pure');    // pure | hcp
   const [period, setPeriod] = useState('day');
@@ -83,7 +87,7 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit }) 
             </div>
             <button className="nn-arrow" disabled={ni >= allDates.length - 1} onClick={() => setNightIdx(ni + 1)}>›</button>
           </div>
-          {onEdit && night && isEditable(night) && (
+          {onEdit && night && (me === ADMIN || isEditable(night)) && (
             <div style={{ textAlign: 'right', margin: '-4px 2px 8px' }}>
               <button className="pp" style={{ fontSize: 11, padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 onClick={() => onEdit(night)}>{Ico.pencil} Edit this night</button>
