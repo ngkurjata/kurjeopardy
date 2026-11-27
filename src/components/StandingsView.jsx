@@ -33,7 +33,7 @@ const ADMIN = 'Nate';
 
 export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me = '' }) {
   const [scope, setScope] = useState('ind');   // ind | city
-  const [mode, setMode] = useState('pure');    // pure | hcp
+  const [mode, setMode] = useState('hcp');    // pure | hcp
   const [period, setPeriod] = useState('day');
   const allDates = useMemo(() => [...new Set(couches.map(c => c.date))].sort(), [couches]);
   const [nightIdx, setNightIdx] = useState(null); // null = latest night
@@ -67,8 +67,8 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
           <button className={scope === 'city' ? 'on' : ''} onClick={() => setScope('city')}>Cities</button>
         </div>
         <div className="seg" style={{ marginTop: 6 }}>
-          <button className={mode === 'pure' ? 'on' : ''} onClick={() => setMode('pure')}>Pure</button>
           <button className={mode === 'hcp' ? 'on' : ''} onClick={() => setMode('hcp')}>Handicapped</button>
+          <button className={mode === 'pure' ? 'on' : ''} onClick={() => setMode('pure')}>Straight Up</button>
         </div>
         <div className="seg" style={{ marginTop: 6 }}>
           {PERIODS.map(p => (
