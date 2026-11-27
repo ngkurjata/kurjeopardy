@@ -2,13 +2,21 @@ import { supabase } from './supabase.js';
 import { PLAYER_CITY } from './model.js';
 
 export async function fetchGames() {
-  const { data, error } = await supabase
-    .from('games')
-    .select('date, couch_id, player, city, score')
-    .order('date', { ascending: true })
-    .order('couch_id', { ascending: true });
-
-  if (error) throw error;
+  // PostgREST caps each response at 1000 rows, so page through the table.
+  const PAGE = 1000;
+  let data = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data: rows, error } = await supabase
+      .from('games')
+      .select('date, couch_id, player, city, score')
+      .order('date', { ascending: true })
+      .order('couch_id', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    data = data.concat(rows);
+    if (rows.length < PAGE) break;
+  }
 
   // Group flat rows by couch_id, preserving insertion order (date+couch_id sorted).
   const couchMap = new Map();
