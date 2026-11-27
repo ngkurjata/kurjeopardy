@@ -22,12 +22,38 @@ export async function fetchGames() {
   return [...couchMap.values()];
 }
 
-export async function insertGame(date, couches) {
+// Fetch all players from the players table, ordered by name.
+export async function fetchPlayers() {
+  const { data, error } = await supabase
+    .from('players')
+    .select('name, city')
+    .order('name', { ascending: true });
+  if (error) throw error;
+  return data; // [{ name, city }, ...]
+}
+
+// Insert a new player into the players table.
+export async function addPlayer(name, city) {
+  const { error } = await supabase.from('players').insert({ name, city });
+  if (error) throw error;
+}
+
+// Delete all rows for a date, then re-insert corrected couches.
+export async function replaceDay(date, couches, playerCityFn) {
+  const { error: delError } = await supabase.from('games').delete().eq('date', date);
+  if (delError) throw delError;
+  await insertGame(date, couches, playerCityFn);
+}
+
+// Insert game results. `playerCityFn` is an optional (name => city) lookup;
+// falls back to the hardcoded PLAYER_CITY map for known players.
+export async function insertGame(date, couches, playerCityFn) {
+  const cityOf = playerCityFn || (name => PLAYER_CITY[name] || 'DC');
   const rows = [];
   for (const couch of couches) {
     const names = Object.keys(couch.players);
     if (!names.length) continue;
-    const city = PLAYER_CITY[names[0]] || 'DC';
+    const city = cityOf(names[0]);
     const suffix = Math.random().toString(36).slice(2, 8);
     const couch_id = `${date}_${city}_${suffix}`;
     for (const name of names) {
@@ -35,11 +61,43 @@ export async function insertGame(date, couches) {
         date,
         couch_id,
         player: name,
-        city: PLAYER_CITY[name] || city,
+        city: cityOf(name),
         score: couch.players[name],
       });
     }
   }
   const { error } = await supabase.from('games').insert(rows);
   if (error) throw error;
+}
+
+// ── Rulings ──────────────────────────────────────────────────────────────────
+// Tables and the resolve_ruling() function are created by rulings_setup.sql.
+
+// All rulings, newest first, each with its votes: [{ ..., votes: [{ voter, vote }] }]
+export async function fetchRulings() {
+  const [{ data: rulings, error: e1 }, { data: votes, error: e2 }] = await Promise.all([
+    supabase.from('rulings').select('*').order('created_at', { ascending: false }).limit(100),
+    supabase.from('ruling_votes').select('ruling_id, voter, vote'),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+  return rulings.map(r => ({ ...r, votes: votes.filter(v => v.ruling_id === r.id) }));
+}
+
+export async function askRuling({ date, player, answer, said, note }) {
+  const { error } = await supabase.from('rulings').insert({ date, player, answer, said, note: note || null });
+  if (error) throw error;
+}
+
+export async function castVote(rulingId, voter, vote) {
+  const { error } = await supabase.from('ruling_votes')
+    .upsert({ ruling_id: rulingId, voter, vote }, { onConflict: 'ruling_id,voter' });
+  if (error) throw error;
+}
+
+// Asks the database to decide the ruling if it's ready. Returns 'open' | 'passed' | 'denied'.
+export async function resolveRuling(rulingId) {
+  const { data, error } = await supabase.rpc('resolve_ruling', { rid: rulingId });
+  if (error) throw error;
+  return data;
 }
