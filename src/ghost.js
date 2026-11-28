@@ -1,8 +1,19 @@
 // Ghost race: replay another game's taps at the same point in the round.
 // Pure functions only (no React, no Supabase) so they can be checked with node.
+//
+// A show has four segments: Jeopardy part 1 (J), part 2 after the contestant
+// chat (J2), Double Jeopardy (DJ), and Final Jeopardy (FJ, untimed).
 
-export const ROUND_ORDER = ['J', 'DJ', 'FJ'];
-export const ROUND_LABEL = { J: 'Jeopardy', DJ: 'Double', FJ: 'Final' };
+export const ROUND_ORDER = ['J', 'J2', 'DJ', 'FJ'];
+export const ROUND_LABEL = { J: 'Jeopardy · Part 1', J2: 'Jeopardy · Part 2', DJ: 'Double Jeopardy', FJ: 'Final Jeopardy' };
+export const ROUND_START_LABEL = { J: '▶ Start Jeopardy', J2: '▶ Start Part 2', DJ: '▶ Start Double', FJ: '▶ Final' };
+export const ROUND_HINT = {
+  J: 'Tap when Ken starts reading the first clue of the round.',
+  J2: 'Tap when Ken reads the first clue after the contestant chat.',
+  DJ: 'Tap when Ken starts reading the first clue of Double Jeopardy.',
+  FJ: 'Tap when Ken starts reading the Final clue.',
+};
+export const TIMED = r => r === 'J' || r === 'J2' || r === 'DJ';
 
 const toMs = t => (typeof t === 'number' ? t : Date.parse(t));
 
@@ -15,22 +26,27 @@ export function currentRound(roundStarts) {
 
 // A ghost game's scores as they stood `elapsedMs` into `round`.
 //   events:      [{ player, round, score, at }]  (score = player's total after that tap)
-//   roundStarts: { J, DJ, FJ } start times (ms or ISO) for the ghost's game
+//   roundStarts: { J, J2, DJ, FJ } start times (ms or ISO) for the ghost's game
 //   round:       the viewer's current round, or null if they haven't started
 //   players:     names to include even if they never tapped (they show 0)
-// Counts every tap from earlier rounds, plus taps in `round` made no later than
-// elapsedMs after the ghost started that round. If the ghost never started that
-// round, only earlier rounds count.
-export function ghostScoresAt(events, roundStarts, round, elapsedMs, players = []) {
+//   finished:    the ghost's game was submitted (counts as having reached Final)
+// Taps from earlier segments always count. In a timed segment, taps count if
+// they came no later than elapsedMs after the ghost started that segment (none
+// if the ghost never started it). In Final, a ghost that reached Final (or
+// finished) shows every tap; otherwise their score through their last segment.
+export function ghostScoresAt(events, roundStarts, round, elapsedMs, players = [], finished = false) {
   const out = Object.fromEntries(players.map(p => [p, 0]));
   for (const e of events) if (!(e.player in out)) out[e.player] = 0;
   if (!round) return out;
   const ri = ROUND_ORDER.indexOf(round);
   const start = roundStarts?.[round] != null ? toMs(roundStarts[round]) : null;
+  const reachedFinal = finished || roundStarts?.FJ != null;
   const sorted = [...events].sort((a, b) => toMs(a.at) - toMs(b.at));
   for (const e of sorted) {
     const ei = ROUND_ORDER.indexOf(e.round);
-    const counts = ei < ri || (ei === ri && start != null && toMs(e.at) - start <= elapsedMs);
+    let counts;
+    if (round === 'FJ') counts = ei < ri || reachedFinal;
+    else counts = ei < ri || (ei === ri && start != null && toMs(e.at) - start <= elapsedMs);
     if (counts) out[e.player] = e.score;
   }
   return out;
@@ -52,14 +68,16 @@ export function demoGhostGames(exclude = []) {
   const pool = ['Jonny', 'Julia', 'Carmen', 'Paul', 'Jackie', 'Naomi'].filter(n => !exclude.includes(n));
   const names = pool.slice(0, 3);
   const rand = rng(42);
-  const starts = { J: 0, DJ: 3_600_000, FJ: 7_200_000 };
+  const starts = { J: 0, J2: 1_800_000, DJ: 3_600_000, FJ: 7_200_000 };
+  const minutes = { J: 6, J2: 6, DJ: 11 };
   const events = [];
+  const finals = {};
   const score = Object.fromEntries(names.map(n => [n, 0]));
   for (const n of names) {
     const skill = 0.55 + rand() * 0.4;           // how often a tap is +1 rather than −1
-    for (const r of ['J', 'DJ']) {
+    for (const r of ['J', 'J2', 'DJ']) {
       let t = 5_000 + rand() * 20_000;
-      while (t < 11 * 60_000) {
+      while (t < minutes[r] * 60_000) {
         const delta = rand() < skill ? 1 : -1;
         if (score[n] + delta >= 0) {
           score[n] += delta;
@@ -68,11 +86,11 @@ export function demoGhostGames(exclude = []) {
         t += 15_000 + rand() * 25_000;
       }
     }
-    const fj = rand() < 0.6 ? 1 : -1;
-    if (score[n] + fj >= 0) {
-      score[n] += fj;
-      events.push({ player: n, round: 'FJ', delta: fj, score: score[n], at: starts.FJ + 20_000 + rand() * 30_000 });
+    finals[n] = rand() < 0.6;
+    if (finals[n]) {
+      score[n] += 1;
+      events.push({ player: n, round: 'FJ', delta: 1, score: score[n], at: starts.FJ + 20_000 + rand() * 30_000 });
     }
   }
-  return [{ id: 'demo', host: 'Demo', players: names, starts, events, demo: true }];
+  return [{ id: 'demo', host: 'Demo', players: names, starts, events, finals, demo: true }];
 }

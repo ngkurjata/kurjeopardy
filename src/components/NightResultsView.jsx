@@ -10,6 +10,11 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
   const handicapped = [...res].sort((a, b) => b.index - a.index);
   const champ = handicapped.find(r => !r.provisional);
   const topScore = straight[0]?.score;
+  // Final Jeopardy right/wrong, for players someone marked.
+  const finals = useMemo(() => {
+    const ps = couches.filter(c => c.date === date).flatMap(c => c.players);
+    return { right: ps.filter(p => p.final === true).map(p => p.name), wrong: ps.filter(p => p.final === false).map(p => p.name) };
+  }, [date, couches]);
 
   return (
     <div className="scroll fade">
@@ -56,6 +61,14 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
             </div>
           ))}
         </div>
+
+        {(finals.right.length > 0 || finals.wrong.length > 0) && <>
+          <div className="section-title">Final Jeopardy</div>
+          <div className="card fj-results">
+            {finals.right.length > 0 && <div><span className="fj-mark right">✓</span> {finals.right.join(', ')}</div>}
+            {finals.wrong.length > 0 && <div><span className="fj-mark wrong">✗</span> {finals.wrong.join(', ')}</div>}
+          </div>
+        </>}
 
         {res.length === 0 && <div className="empty">No scores for this night yet.</div>}
 

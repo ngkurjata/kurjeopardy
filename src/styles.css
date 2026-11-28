@@ -360,16 +360,16 @@ select.date-in{appearance:none;-webkit-appearance:none;}
   text-transform:uppercase;background:transparent;color:#8d94d0;border:none;padding:3px 8px;cursor:pointer;}
 .lb-toggle button.on{background:var(--gold);color:#1a1200;}
 .lb-scroll{overflow-y:auto;}
-.lb-rows{position:relative;}
-.lb-row{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;
+.lb .lb-rows{position:relative;}
+.lb .lb-row{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:0 2px;
   font-family:'Oswald',sans-serif;transition:transform .45s cubic-bezier(.2,.8,.2,1);
   border-bottom:1px solid rgba(212,160,23,.12);}
-.lb-place{width:18px;text-align:center;font-family:'Anton',sans-serif;font-size:15px;color:#8d94d0;}
-.lb-row.first .lb-place{color:var(--gold-bright);}
-.lb-name{flex:1;font-weight:600;font-size:14px;color:#e6e9ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.lb-score{font-family:'Anton',sans-serif;font-size:17px;color:var(--gold-bright);min-width:24px;text-align:right;}
-.lb-vs{font-size:12.5px;font-weight:600;min-width:86px;text-align:right;white-space:nowrap;}
-.lb-vs small{font-size:10px;font-weight:500;color:#8088c8;}
+.lb .lb-place{width:18px;text-align:center;font-family:'Anton',sans-serif;font-size:15px;color:#8d94d0;}
+.lb .lb-row.first .lb-place{color:var(--gold-bright);}
+.lb .lb-name{flex:1;font-weight:600;font-size:14px;color:#e6e9ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.lb .lb-score{font-family:'Anton',sans-serif;font-size:17px;color:var(--gold-bright);min-width:24px;text-align:right;}
+.lb .lb-vs{font-size:12.5px;font-weight:600;min-width:86px;text-align:right;white-space:nowrap;}
+.lb .lb-vs small{font-size:10px;font-weight:500;color:#8088c8;}
 
 /* Round clock + ghosts */
 .round-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 2px 2px;padding:8px 10px;
@@ -381,9 +381,9 @@ select.date-in{appearance:none;-webkit-appearance:none;}
   border:none;border-radius:8px;padding:7px 12px;cursor:pointer;background:linear-gradient(180deg,var(--gold-bright),var(--gold));color:#1a1200;}
 .rb-restart{width:100%;font-size:11px;color:#8088c8;text-decoration:underline;cursor:pointer;}
 .rb-restart.danger{color:var(--red);}
-.lb-row.ghost .lb-name{font-style:italic;color:#9aa1d8;font-weight:500;}
-.lb-row.ghost .lb-score,.lb-row.ghost .lb-vs{opacity:.6;}
-.lb-row.ghost .lb-place{opacity:.6;}
+.lb .lb-row.ghost .lb-name{font-style:italic;color:#9aa1d8;font-weight:500;}
+.lb .lb-row.ghost .lb-score,.lb .lb-row.ghost .lb-vs{opacity:.6;}
+.lb .lb-row.ghost .lb-place{opacity:.6;}
 .lb-demo{margin-left:8px;padding:1px 6px;border-radius:5px;background:#5b3fa8;color:#fff;font-size:9.5px;letter-spacing:.8px;}
 .lb-ghost-toggle{display:flex;align-items:center;gap:6px;margin-top:4px;font-family:'Oswald',sans-serif;font-size:11px;color:#8d94d0;cursor:pointer;}
 
@@ -403,3 +403,17 @@ select.date-in{appearance:none;-webkit-appearance:none;}
 .enter-step:disabled{opacity:.35;}
 .start-choice.start-sticky{position:sticky;bottom:12px;z-index:5;}
 .rb-hint{width:100%;font-size:11.5px;line-height:1.35;color:#a9afe6;}
+
+/* Final Jeopardy right/wrong */
+.fj-toggle{display:inline-flex;align-items:center;gap:4px;margin-top:5px;}
+.fj-label{font-family:'Oswald',sans-serif;font-size:10.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:#8088c8;margin-right:2px;}
+.fj-toggle button{width:30px;height:24px;border-radius:7px;border:1px solid var(--line);background:var(--jeop-darker);
+  color:#8d94d0;font-size:14px;font-weight:700;cursor:pointer;line-height:1;}
+.fj-toggle button.on.right{background:var(--green);border-color:var(--green);color:#fff;}
+.fj-toggle button.on.wrong{background:var(--red);border-color:var(--red);color:#fff;}
+.play-card .fj-toggle{margin-top:8px;}
+.lb-fj{font-weight:700;margin-left:2px;}
+.lb-fj.right{color:var(--green);} .lb-fj.wrong{color:#f0938e;}
+.fj-results{padding:10px 14px;font-family:'Oswald',sans-serif;font-size:15px;line-height:1.7;}
+.fj-mark{display:inline-block;width:20px;font-weight:700;}
+.fj-mark.right{color:var(--green);} .fj-mark.wrong{color:#f0938e;}

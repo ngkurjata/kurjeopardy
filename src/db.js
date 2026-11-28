@@ -8,7 +8,7 @@ export async function fetchGames() {
   for (let from = 0; ; from += PAGE) {
     const { data: rows, error } = await supabase
       .from('games')
-      .select('date, couch_id, player, city, score')
+      .select('*') // '*' so optional columns (final_correct) never break loading
       .order('date', { ascending: true })
       .order('couch_id', { ascending: true })
       .order('id', { ascending: true })
@@ -24,7 +24,7 @@ export async function fetchGames() {
     if (!couchMap.has(row.couch_id)) {
       couchMap.set(row.couch_id, { date: row.date, couch_id: row.couch_id, players: [] });
     }
-    couchMap.get(row.couch_id).players.push({ name: row.player, city: row.city, score: row.score });
+    couchMap.get(row.couch_id).players.push({ name: row.player, city: row.city, score: row.score, final: row.final_correct ?? null });
   }
 
   return [...couchMap.values()];
@@ -49,9 +49,9 @@ export async function addPlayer(name, city) {
 // Replace every row for a date with the corrected couches. The replace_day()
 // database function deletes and inserts in one transaction, so a failed or
 // blocked delete can never leave duplicates behind.
-export async function replaceDay(date, couches, playerCityFn) {
-  const rows = gameRows(date, couches, playerCityFn)
-    .map(({ couch_id, player, city, score }) => ({ couch_id, player, city, score }));
+// `finals` is an optional { name: true|false } of Final Jeopardy right/wrong.
+export async function replaceDay(date, couches, playerCityFn, finals) {
+  const rows = gameRows(date, couches, playerCityFn, finals).map(({ date: _d, ...row }) => row);
   const { error } = await supabase.rpc('replace_day', { d: date, rows });
   if (error) throw error;
 }
@@ -64,13 +64,13 @@ export async function deleteDay(date) {
 
 // Insert game results. `playerCityFn` is an optional (name => city) lookup;
 // falls back to the hardcoded PLAYER_CITY map for known players.
-export async function insertGame(date, couches, playerCityFn) {
-  const { error } = await supabase.from('games').insert(gameRows(date, couches, playerCityFn));
+export async function insertGame(date, couches, playerCityFn, finals) {
+  const { error } = await supabase.from('games').insert(gameRows(date, couches, playerCityFn, finals));
   if (error) throw error;
 }
 
 // Flat games rows for a night: one couch_id per couch.
-function gameRows(date, couches, playerCityFn) {
+function gameRows(date, couches, playerCityFn, finals = {}) {
   const cityOf = playerCityFn || (name => PLAYER_CITY[name] || 'DC');
   const rows = [];
   for (const couch of couches) {
@@ -86,6 +86,8 @@ function gameRows(date, couches, playerCityFn) {
         player: name,
         city: cityOf(name),
         score: couch.players[name],
+        // Only sent when marked, so unmarked rows don't need the column.
+        ...(typeof finals[name] === 'boolean' ? { final_correct: finals[name] } : {}),
       });
     }
   }

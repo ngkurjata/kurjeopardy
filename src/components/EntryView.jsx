@@ -8,9 +8,11 @@ import { orderPlayersFor } from '../viewer.js';
 import {
   loadLive, saveLive, useLiveGame, createLiveGame, fetchOpenLiveGames, fetchLiveScores,
   liveBump, liveAddPlayer, liveRemovePlayer, liveSetOrder, liveResetScores, liveSetDate,
-  claimLiveSubmit, reopenLiveGame, cancelLiveGame, liveStartRound, fetchGhostGames,
+  claimLiveSubmit, reopenLiveGame, cancelLiveGame, liveStartRound, fetchGhostGames, liveSetFinal,
 } from '../live.js';
-import { ROUND_ORDER, ROUND_LABEL, currentRound, ghostScoresAt, fmtClock, demoGhostGames } from '../ghost.js';
+import {
+  ROUND_ORDER, ROUND_LABEL, ROUND_START_LABEL, ROUND_HINT, TIMED, currentRound, ghostScoresAt, fmtClock, demoGhostGames,
+} from '../ghost.js';
 
 // live_scores rows -> one couch, in card order, with this phone's unsent taps added on.
 function couchFromRows(rows, pending = {}) {
@@ -18,6 +20,24 @@ function couchFromRows(rows, pending = {}) {
   return { players: Object.fromEntries(sorted.map(r => [r.player, Math.max(0, r.score + (pending[r.player] || 0))])) };
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// live_scores rows -> { name: true|false } for players marked right/wrong on Final.
+const finalsFromRows = rows => Object.fromEntries(
+  rows.filter(r => typeof r.final_correct === 'boolean').map(r => [r.player, r.final_correct]));
+const finalMark = v => (v === true ? ' ✓' : v === false ? ' ✗' : '');
+
+// Final Jeopardy right/wrong: tap ✓ or ✗; tap the lit one again to clear.
+function FinalToggle({ value, onChange, disabled }) {
+  return (
+    <div className="fj-toggle" role="group" aria-label="Final Jeopardy">
+      <span className="fj-label">Final</span>
+      <button className={value === true ? 'on right' : ''} disabled={disabled}
+        aria-pressed={value === true} onClick={() => onChange(value === true ? null : true)}>✓</button>
+      <button className={value === false ? 'on wrong' : ''} disabled={disabled}
+        aria-pressed={value === false} onClick={() => onChange(value === false ? null : false)}>✗</button>
+    </div>
+  );
+}
 
 // Round clocks for a single-phone game (a live game keeps them in the database).
 const ROUNDS_KEY = 'kurjeopardy.rounds';
@@ -44,17 +64,17 @@ function usePref(key, initial) {
 // Rows keep a stable DOM order and slide to their rank with a transform, so
 // rank changes animate. Ties share a place (1, 1, 3). Ghosts are players from
 // other games on this date, replayed at the same point in the round.
-function LiveBoard({ players, snapshot, ghosts = [], ghostsAvailable = false, demo = false }) {
+function LiveBoard({ players, finals = {}, snapshot, ghosts = [], ghostsAvailable = false, demo = false }) {
   const [mode, setMode] = usePref('kurjeopardy.boardMode2', 'hcp');
   const [showGhosts, setShowGhosts] = usePref('kurjeopardy.showGhosts', true);
   const names = Object.keys(players);
   const rows = names.map(n => {
     const target = parseFloat(goalScore(n, names, snapshot));
-    return { key: n, name: n, score: players[n], vs: players[n] - target };
+    return { key: n, name: n, score: players[n], vs: players[n] - target, final: finals[n] };
   });
   if (showGhosts) for (const g of ghosts) {
     const target = parseFloat(goalScore(g.name, g.players, snapshot));
-    rows.push({ key: `👻${g.key}`, name: g.name, score: g.score, vs: g.score - target, ghost: true });
+    rows.push({ key: `👻${g.key}`, name: g.name, score: g.score, vs: g.score - target, ghost: true, final: g.final });
   }
   for (const r of rows) r.rank = mode === 'hcp' ? r.vs : r.score;
   const ranked = [...rows].sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
@@ -80,7 +100,8 @@ function LiveBoard({ players, snapshot, ghosts = [], ghostsAvailable = false, de
             <div key={r.key} className={`lb-row ${anyScored && place[r.key] === 1 ? 'first' : ''} ${r.ghost ? 'ghost' : ''}`}
               style={{ height: rowH, transform: `translateY(${pos[r.key] * rowH}px)` }}>
               <span className="lb-place">{anyScored ? place[r.key] : '–'}</span>
-              <span className="lb-name">{r.ghost && '👻 '}{r.name}</span>
+              <span className="lb-name">{r.ghost && '👻 '}{r.name}{r.final != null &&
+                <span className={`lb-fj ${r.final ? 'right' : 'wrong'}`}>{finalMark(r.final)}</span>}</span>
               <span className="lb-score">{r.score}</span>
               <span className="lb-vs" style={{ color: r.vs >= 0 ? 'var(--green)' : '#f0938e' }}>
                 {r.vs >= 0 ? '+' : '−'}{Math.abs(r.vs).toFixed(1)}<small> vs target</small>
@@ -266,12 +287,29 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     try { localStorage.setItem('kurjeopardy.playMode', m); } catch { /* fine */ }
   }
   // Enter-scores text per player ('' until typed), so an empty box isn't a 0.
+  // Final Jeopardy right/wrong per player: { name: true|false } (unmarked = absent).
+  const gameSaved = useRef(false); // submitted: stop auto-saving the draft
+  const [finals, setFinals] = useState(() => {
+    if (editCouches) return Object.fromEntries(editCouches.flatMap(c => c.players)
+      .filter(p => typeof p.final === 'boolean').map(p => [p.name, p.final]));
+    return liveRec?.finals || draft?.finals || {};
+  });
+  function setFinal(name, value) {
+    setFinals(f => {
+      const n = { ...f };
+      if (value == null) delete n[name]; else n[name] = value;
+      return n;
+    });
+    if (live) liveWrite(() => liveSetFinal(live.id, name, value));
+  }
   const [entry, setEntry] = useState(() =>
     draft?.mode === 'enter' ? Object.fromEntries(Object.entries(draft.couches[0].players).map(([n, v]) => [n, String(v)])) : {});
 
   function startEntering() {
+    gameSaved.current = false;
     rememberMode('enter');
     setEntry({});
+    setFinals({});
     setCouches(cs => [{ players: Object.fromEntries(Object.keys(cs[0].players).map(n => [n, 0])) }]);
     setNotice('');
     setStep('enter');
@@ -285,13 +323,13 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
 
   // Auto-save the tally on this phone as scores change (new entries only).
   useEffect(() => {
-    if (!isEditMode) saveDraft({ date, couches, mode: step === 'enter' ? 'enter' : 'live' });
-  }, [date, couches, isEditMode, step]);
+    if (!isEditMode && !gameSaved.current) saveDraft({ date, couches, finals, mode: step === 'enter' ? 'enter' : 'live' });
+  }, [date, couches, finals, isEditMode, step]);
 
   // Remember the live game (and last-seen tally) so a refresh rejoins.
   useEffect(() => {
-    if (live) saveLive({ ...live, host: liveHost, date, couches, starts: roundsOn ? starts : null });
-  }, [live, liveHost, date, couches, starts, roundsOn]);
+    if (live) saveLive({ ...live, host: liveHost, date, couches, finals, starts: roundsOn ? starts : null });
+  }, [live, liveHost, date, couches, finals, starts, roundsOn]);
 
   // Single-phone games keep their round clocks on this phone.
   useEffect(() => {
@@ -301,11 +339,11 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   // Round clock ticks once a second while a round is running.
   const round = currentRound(starts);
   useEffect(() => {
-    if (isEditMode || step !== 'score' || !round) return;
+    if (isEditMode || step !== 'score' || !TIMED(round)) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [isEditMode, step, round]);
-  const elapsed = round ? Math.max(0, now + clockOffset.current - starts[round]) : 0;
+  const elapsed = TIMED(round) ? Math.max(0, now + clockOffset.current - starts[round]) : 0;
 
   // Ghosts: other live games on this date, refreshed every few seconds.
   useEffect(() => {
@@ -322,10 +360,11 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const demoGames = useMemo(() => (GHOST_DEMO ? demoGhostGames(myNamesKey.split('|')) : []), [myNamesKey]);
   const ghostRows = [];
   for (const g of [...(ghostGames || []), ...demoGames]) {
-    const scores = ghostScoresAt(g.events, g.starts, round, elapsed, g.players);
+    const scores = ghostScoresAt(g.events, g.starts, round, elapsed, g.players, g.finished);
     for (const name of Object.keys(scores)) {
       if (myNames.includes(name)) continue; // already playing in this game
-      ghostRows.push({ key: `${g.id}:${name}`, name, score: scores[name], players: g.players });
+      ghostRows.push({ key: `${g.id}:${name}`, name, score: scores[name], players: g.players,
+        final: round === 'FJ' ? g.finals?.[name] : undefined });
     }
   }
 
@@ -361,6 +400,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     setLive(null);
     setLiveHost('');
     setStarts({});
+    setFinals({});
     setRoundsOn(true);
     setConfirmRestart(false);
     setConfirmEnd(false);
@@ -385,6 +425,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       if (i >= 1 && data?.some(c => c.date === gameDate)) break;
     }
     const by = submittedBy.current;
+    gameSaved.current = true;
     clearLive();
     saveDraft(null);
     await reload();
@@ -411,6 +452,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       if (roundStarts) setStarts(roundStarts);
       if (dragRef.current) return;
       setCouches([couchFromRows(rows, pending.current)]);
+      setFinals(finalsFromRows(rows));
     },
     onRow(row) {
       if (ending.current || dragRef.current) return;
@@ -419,6 +461,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
         if (!c || !(row.player in c.players)) return cs;
         return [{ players: { ...c.players, [row.player]: Math.max(0, row.score + (pending.current[row.player] || 0)) } }];
       });
+      if ('final_correct' in row) setFinal2(row.player, row.final_correct);
     },
     onMessage(event, data) {
       if (event === 'submitted') {
@@ -430,6 +473,16 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     },
   });
 
+  // Apply a Final mark that came from another phone.
+  function setFinal2(name, value) {
+    setFinals(f => {
+      if ((f[name] ?? null) === (value ?? null)) return f;
+      const n = { ...f };
+      if (typeof value === 'boolean') n[name] = value; else delete n[name];
+      return n;
+    });
+  }
+
   // Run a write to the live game; reads that overlap it are ignored.
   async function liveWrite(fn) {
     seq.current++;
@@ -440,10 +493,12 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
 
   async function startGame() {
     if (live) { setStep('score'); return; }
+    gameSaved.current = false;
     rememberMode('live');
     const names = Object.keys(couches[0].players);
     setStarting(true);
     setStarts({});
+    setFinals({});
     try {
       const id = await Promise.race([
         createLiveGame(date, me || names[0], names),
@@ -466,6 +521,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   }
 
   async function joinGame(g) {
+    gameSaved.current = false;
     setStarting(true);
     try {
       const rows = await fetchLiveScores(g.id);
@@ -477,6 +533,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       setRoundsOn(false);
       setDate(g.date);
       setCouches([couchFromRows(rows)]);
+      setFinals(finalsFromRows(rows));
       setLive({ id: g.id, mine: !!me && g.host === me });
       setLiveHost(g.host);
       setNotice('');
@@ -618,7 +675,8 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     if (live) { submitLive(); return; }
     setSubmitting(true);
     try {
-      await insertGame(date, couches, cityOf);
+      await insertGame(date, couches, cityOf, finals);
+      gameSaved.current = true;
       saveDraft(null);
       saveLocalRounds(date, {});
       await reload();
@@ -642,14 +700,16 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
         return;
       }
       submittedHere.current = true;
-      const final = [couchFromRows(await fetchLiveScores(id))];
+      const rows = await fetchLiveScores(id);
+      const final = [couchFromRows(rows)];
       try {
-        await insertGame(date, final, cityOf);
+        await insertGame(date, final, cityOf, finalsFromRows(rows));
       } catch (e) {
         submittedHere.current = false;
         await reopenLiveGame(id);
         throw e;
       }
+      gameSaved.current = true;
       try { await send('submitted', { by: me || 'Someone', date }); } catch { /* others see the status change */ }
       clearLive();
       saveDraft(null);
@@ -666,7 +726,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     setShowConfirm(false);
     setSubmitting(true);
     try {
-      await replaceDay(date, couches, cityOf);
+      await replaceDay(date, couches, cityOf, finals);
       await reload();
       onSubmit(date, couches);
     } catch (e) {
@@ -752,25 +812,20 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
             <div className="round-bar">
               <div className="rb-now">
                 {round
-                  ? <>{ROUND_LABEL[round]} <span className="rb-clock">{fmtClock(elapsed)}</span></>
+                  ? <>{ROUND_LABEL[round]}{TIMED(round) && <span className="rb-clock">{fmtClock(elapsed)}</span>}</>
                   : <span className="rb-idle">Round clock not started</span>}
               </div>
-              {next && <button className="rb-start" onClick={() => startRound(next)}>▶ Start {ROUND_LABEL[next]}</button>}
-              {next && (
-                <div className="rb-hint">
-                  {next === 'FJ'
-                    ? 'Tap Start Final when Ken starts reading the Final clue.'
-                    : `Tap Start ${ROUND_LABEL[next]} when Ken starts reading the first clue of the round.`}
-                </div>
-              )}
-              {round && (confirmRestart
+              {next && <button className="rb-start" onClick={() => startRound(next)}>{ROUND_START_LABEL[next]}</button>}
+              {next && <div className="rb-hint">{ROUND_HINT[next]}</div>}
+              {round === 'FJ' && <div className="rb-hint">Mark who got Final right ✓ or wrong ✗ on each card.</div>}
+              {TIMED(round) && (confirmRestart
                 ? <span className="rb-restart danger" onClick={() => startRound(round)}>Tap again to restart {ROUND_LABEL[round]} clock</span>
                 : <span className="rb-restart" onClick={() => setConfirmRestart(true)}>↻ restart clock</span>)}
             </div>
           );
         })()}
         {!isEditMode && step === 'score' && myNames.length > 0 && (
-          <LiveBoard players={couches[0].players} snapshot={snapshot} ghosts={ghostRows}
+          <LiveBoard players={couches[0].players} finals={finals} snapshot={snapshot} ghosts={ghostRows}
             ghostsAvailable={ghostRows.length > 0} demo={GHOST_DEMO} />
         )}
         {(isEditMode || picking) && <>
@@ -866,6 +921,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                           <button className="play-plus" onClick={() => setScore(ci, name, 1)}
                             disabled={submitting}>+</button>
                         </div>
+                        {round === 'FJ' && <FinalToggle value={finals[name]} onChange={v => setFinal(name, v)} disabled={submitting} />}
                       </div>
                     );
                     return (
@@ -878,6 +934,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                           {couchTotals[ci] > 0 && <> · <span style={{ color: vs >= 0 ? 'var(--green)' : '#f0938e' }}>
                             {vs >= 0 ? '+' : '−'}{Math.abs(vs).toFixed(1)}</span></>}
                         </div>
+                        <FinalToggle value={finals[name]} onChange={v => setFinal(name, v)} disabled={submitting} />
                       </div>
                       <div className="stepper">
                         <button onClick={() => setScore(ci, name, -1)} disabled={submitting}>–</button>
@@ -927,6 +984,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                   <div className="enter-name">
                     <div>{name}</div>
                     <div className="vs-line">Target {target.toFixed(1)}</div>
+                    <FinalToggle value={finals[name]} onChange={v => setFinal(name, v)} disabled={submitting} />
                   </div>
                   <button className="enter-step" disabled={submitting || !(entry[name] > 0)}
                     onClick={() => enterScore(name, String(Math.max(0, v - 1)))}>−</button>

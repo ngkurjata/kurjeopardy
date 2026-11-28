@@ -66,7 +66,7 @@ export async function fetchLiveGame(id) {
 
 export async function fetchLiveScores(id) {
   const { data, error } = await supabase.from('live_scores')
-    .select('player, position, score').eq('game_id', id)
+    .select('*').eq('game_id', id) // '*': final_correct is optional
     .order('position', { ascending: true });
   if (error) throw error;
   return data;
@@ -95,6 +95,13 @@ export async function liveSetOrder(id, names) {
     supabase.from('live_scores').update({ position }).eq('game_id', id).eq('player', player)));
   const bad = res.find(r => r.error);
   if (bad) throw bad.error;
+}
+
+// Final Jeopardy right (true), wrong (false) or unmarked (null).
+export async function liveSetFinal(id, player, value) {
+  const { error } = await supabase.from('live_scores').update({ final_correct: value })
+    .eq('game_id', id).eq('player', player);
+  if (error) throw error;
 }
 
 export async function liveResetScores(id) {
@@ -130,7 +137,7 @@ export async function liveStartRound(id, round) {
 // [{ id, host, players, starts, events }]. null if ghosts aren't set up.
 export async function fetchGhostGames(date, excludeId) {
   let q = supabase.from('live_games')
-    .select('id, host, live_scores(player, position), live_round_starts(round, started_at)')
+    .select('id, host, status, live_scores(*), live_round_starts(round, started_at)')
     .eq('date', date).in('status', ['open', 'submitted']);
   if (excludeId) q = q.neq('id', excludeId);
   const { data: games, error } = await q;
@@ -144,6 +151,9 @@ export async function fetchGhostGames(date, excludeId) {
     id: g.id,
     host: g.host,
     players: [...(g.live_scores || [])].sort((a, b) => a.position - b.position).map(s => s.player),
+    finals: Object.fromEntries((g.live_scores || []).filter(s => typeof s.final_correct === 'boolean')
+      .map(s => [s.player, s.final_correct])),
+    finished: g.status === 'submitted',
     starts: startsMap(g.live_round_starts),
     events: events.filter(e => e.game_id === g.id),
   }));
