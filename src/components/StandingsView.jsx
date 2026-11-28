@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { CITY_NAMES } from '../model.js';
 import { nightRanking, medalTable, nightCounts, MIN_FOR_MEDALS } from '../medals.js';
-import { Avatar, fmtDate, fmtIdx, idxColor, isEditable, localToday, Ico } from './shared.jsx';
+import { Avatar, fmtDate, fmtIdx, idxColor, localToday, Ico } from './shared.jsx';
 
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' };
 const PERIODS = [
@@ -26,10 +26,6 @@ function Badge({ scope, k }) {
     ? <Avatar name={k} size={34} />
     : <div className={`avatar city-${k}`} style={{ width: 34, height: 34, fontSize: 12 }}>{k}</div>;
 }
-
-// The league admin can edit any night; everyone else only the last 7 days.
-// (Based on the "Who are you?" name, so it's a convenience, not security.)
-const ADMIN = 'Nate';
 
 export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me = '' }) {
   const [scope, setScope] = useState('ind');   // ind | city
@@ -87,7 +83,7 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
             </div>
             <button className="nn-arrow" disabled={ni >= allDates.length - 1} onClick={() => setNightIdx(ni + 1)}>›</button>
           </div>
-          {onEdit && night && (me === ADMIN || isEditable(night)) && (
+          {onEdit && night && (
             <div style={{ textAlign: 'right', margin: '-4px 2px 8px' }}>
               <button className="pp" style={{ fontSize: 11, padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 onClick={() => onEdit(night)}>{Ico.pencil} Edit this night</button>

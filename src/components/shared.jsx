@@ -39,13 +39,6 @@ export const Ico = {
   pencil: <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 3a2.828 2.828 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>,
 };
 
-// Returns true if the date is within 7 days of today (inclusive).
-export function isEditable(date) {
-  const today = localToday();
-  const diff = (new Date(today + 'T00:00:00') - new Date(date + 'T00:00:00')) / (1000 * 60 * 60 * 24);
-  return diff >= 0 && diff <= 7;
-}
-
 export function Avatar({ name, size = 38 }) {
   return (
     <div className="avatar" style={{ background: AV_COLORS[name] || '#556',

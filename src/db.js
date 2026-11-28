@@ -46,11 +46,14 @@ export async function addPlayer(name, city) {
   if (error) throw error;
 }
 
-// Delete all rows for a date, then re-insert corrected couches.
+// Replace every row for a date with the corrected couches. The replace_day()
+// database function deletes and inserts in one transaction, so a failed or
+// blocked delete can never leave duplicates behind.
 export async function replaceDay(date, couches, playerCityFn) {
-  const { error: delError } = await supabase.from('games').delete().eq('date', date);
-  if (delError) throw delError;
-  await insertGame(date, couches, playerCityFn);
+  const rows = gameRows(date, couches, playerCityFn)
+    .map(({ couch_id, player, city, score }) => ({ couch_id, player, city, score }));
+  const { error } = await supabase.rpc('replace_day', { d: date, rows });
+  if (error) throw error;
 }
 
 // Delete every couch and score for a date.
@@ -62,6 +65,12 @@ export async function deleteDay(date) {
 // Insert game results. `playerCityFn` is an optional (name => city) lookup;
 // falls back to the hardcoded PLAYER_CITY map for known players.
 export async function insertGame(date, couches, playerCityFn) {
+  const { error } = await supabase.from('games').insert(gameRows(date, couches, playerCityFn));
+  if (error) throw error;
+}
+
+// Flat games rows for a night: one couch_id per couch.
+function gameRows(date, couches, playerCityFn) {
   const cityOf = playerCityFn || (name => PLAYER_CITY[name] || 'DC');
   const rows = [];
   for (const couch of couches) {
@@ -80,8 +89,7 @@ export async function insertGame(date, couches, playerCityFn) {
       });
     }
   }
-  const { error } = await supabase.from('games').insert(rows);
-  if (error) throw error;
+  return rows;
 }
 
 // ── Rulings ──────────────────────────────────────────────────────────────────
