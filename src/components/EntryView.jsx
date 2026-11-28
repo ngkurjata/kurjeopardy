@@ -5,6 +5,18 @@ import { loadDraft, saveDraft } from '../draft.js';
 import { insertGame, addPlayer, replaceDay, deleteDay } from '../db.js';
 import { Avatar, fmtDate, localToday, DateChoice } from './shared.jsx';
 import { orderPlayersFor } from '../viewer.js';
+import {
+  loadLive, saveLive, useLiveGame, createLiveGame, fetchOpenLiveGames, fetchLiveScores,
+  liveBump, liveAddPlayer, liveRemovePlayer, liveSetOrder, liveResetScores, liveSetDate,
+  claimLiveSubmit, reopenLiveGame, cancelLiveGame,
+} from '../live.js';
+
+// live_scores rows -> one couch, in card order, with this phone's unsent taps added on.
+function couchFromRows(rows, pending = {}) {
+  const sorted = [...rows].sort((a, b) => a.position - b.position);
+  return { players: Object.fromEntries(sorted.map(r => [r.player, Math.max(0, r.score + (pending[r.player] || 0))])) };
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ── Add-Player Modal ──────────────────────────────────────────────────────────
 const CITIES = ['DC', 'PG', 'WK'];
@@ -112,22 +124,37 @@ function AddPlayerModal({ players, onAdd, onCancel }) {
 // ── Main EntryView ────────────────────────────────────────────────────────────
 export default function EntryView({ onSubmit, reload, lastDate, ratingMap, players,
   couches: history = [], me = '', onChangeMe = null,
-  editDate = null, editCouches = null, onCancel = null, onDeleted = null }) {
+  editDate = null, editCouches = null, onCancel = null, onDeleted = null, onRemoteSubmitted = null }) {
   const isEditMode = !!editDate;
-  // Resume an in-progress game saved on this phone, if there is one.
-  const [draft] = useState(() => (editDate ? null : loadDraft()));
-  const [date, setDate] = useState(editDate || draft?.date || localToday());
+  // Resume a shared live game this phone is in, or else an in-progress game saved on this phone.
+  const [liveRec] = useState(() => (editDate ? null : loadLive()));
+  const [draft] = useState(() => (editDate || liveRec ? null : loadDraft()));
+  const [date, setDate] = useState(editDate || liveRec?.date || draft?.date || localToday());
   const [couches, setCouches] = useState(() =>
     editCouches
       ? editCouches.map(c => ({ players: Object.fromEntries(c.players.map(p => [p.name, p.score])) }))
+      : liveRec?.couches ? liveRec.couches
       : draft ? draft.couches
       : [{ players: me ? { [me]: 0 } : {} }]   // start with the viewer already picked
   );
 
+  // ── Shared live game ──
+  const [live, setLive] = useState(() => (liveRec ? { id: liveRec.id, mine: !!liveRec.mine } : null)); // { id, mine }
+  const [liveHost, setLiveHost] = useState(liveRec?.host || '');
+  const [notice, setNotice] = useState('');
+  const [openGames, setOpenGames] = useState([]);
+  const [starting, setStarting] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const pending = useRef({});     // player -> taps sent but not yet confirmed
+  const seq = useRef(0);          // bumps on every write so stale polls get ignored
+  const ending = useRef(false);   // the game finished; stop reacting to updates
+  const submittedHere = useRef(false);
+  const submittedBy = useRef('');
+
   // If the viewer picks their name while this screen is open, pre-select them
   // on an untouched first couch.
   useEffect(() => {
-    if (isEditMode || !me) return;
+    if (isEditMode || !me || live) return;
     setCouches(cs => (cs.length === 1 && Object.keys(cs[0].players).length === 0)
       ? [{ players: { [me]: 0 } }] : cs);
   }, [me, isEditMode]);
@@ -137,7 +164,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const [confirmReset, setConfirmReset] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   // New games are two steps: pick who's playing, then keep score (live or at the end).
-  const [step, setStep] = useState(() => (draft ? 'score' : 'pick'));
+  const [step, setStep] = useState(() => (draft || liveRec ? 'score' : 'pick'));
   const picking = !isEditMode && step === 'pick';
   const scoring = isEditMode || step === 'score';
 
@@ -146,9 +173,154 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     if (!isEditMode) saveDraft({ date, couches });
   }, [date, couches, isEditMode]);
 
+  // Remember the live game (and last-seen tally) so a refresh rejoins.
+  useEffect(() => {
+    if (live) saveLive({ ...live, host: liveHost, date, couches });
+  }, [live, liveHost, date, couches]);
+
+  // Games other phones have going, offered on the pick screen.
+  useEffect(() => {
+    if (isEditMode || live || step !== 'pick') return;
+    let alive = true;
+    const load = () => fetchOpenLiveGames().then(g => alive && setOpenGames(g)).catch(() => {});
+    load();
+    const t = setInterval(load, 5000);
+    return () => { alive = false; clearInterval(t); };
+  }, [isEditMode, live, step]);
+
+  function clearLive() {
+    saveLive(null);
+    setLive(null);
+    setLiveHost('');
+    setConfirmEnd(false);
+    pending.current = {};
+  }
+
+  function backToStart(msg) {
+    clearLive();
+    saveDraft(null);
+    setCouches([{ players: me ? { [me]: 0 } : {} }]);
+    setDate(localToday());
+    setStep('pick');
+    setNotice(msg || '');
+  }
+
+  // Someone else submitted: wait for their scores to land, then show the night.
+  async function finishRemote(gameDate) {
+    for (let i = 0; i < 8 && !submittedBy.current; i++) {
+      await sleep(1500);
+      if (submittedBy.current) break;
+      const data = await reload();
+      if (i >= 1 && data?.some(c => c.date === gameDate)) break;
+    }
+    const by = submittedBy.current;
+    clearLive();
+    saveDraft(null);
+    await reload();
+    if (onRemoteSubmitted) onRemoteSubmitted(gameDate, by);
+    else backToStart(`${by || 'Someone'} submitted the game ✓`);
+  }
+
+  function handleEnded(game) {
+    if (ending.current || submittedHere.current) return;
+    ending.current = true;
+    if (game?.status === 'submitted') finishRemote(game.date || date);
+    else backToStart(`${game?.host || liveHost || 'The host'} ended the live game.`);
+  }
+
+  const { phones, send } = useLiveGame(live?.id, me, {
+    seq: () => seq.current,
+    onSnapshot(game, rows, startSeq) {
+      if (ending.current) return;
+      if (!game || game.status !== 'open') { handleEnded(game || { status: 'cancelled' }); return; }
+      setLiveHost(game.host);
+      if (game.date && game.date !== date) setDate(game.date);
+      if (dragRef.current || startSeq !== seq.current) return; // a write of ours raced this read
+      setCouches([couchFromRows(rows, pending.current)]);
+    },
+    onRow(row) {
+      if (ending.current || dragRef.current) return;
+      setCouches(cs => {
+        const c = cs[0];
+        if (!c || !(row.player in c.players)) return cs;
+        return [{ players: { ...c.players, [row.player]: Math.max(0, row.score + (pending.current[row.player] || 0)) } }];
+      });
+    },
+    onMessage(event, data) {
+      if (event === 'submitted') {
+        submittedBy.current = data?.by || 'Someone';
+        if (ending.current) return;
+        ending.current = true;
+        finishRemote(data?.date || date);
+      }
+    },
+  });
+
+  // Run a write to the live game; reads that overlap it are ignored.
+  async function liveWrite(fn) {
+    seq.current++;
+    try { await fn(); }
+    catch (e) { setNotice('Couldn’t sync that change: ' + (e.message || e)); }
+    finally { seq.current++; }
+  }
+
+  async function startGame() {
+    if (live) { setStep('score'); return; }
+    const names = Object.keys(couches[0].players);
+    setStarting(true);
+    try {
+      const id = await Promise.race([
+        createLiveGame(date, me || names[0], names),
+        sleep(6000).then(() => { throw new Error('timed out'); }),
+      ]);
+      ending.current = false;
+      submittedHere.current = false;
+      submittedBy.current = '';
+      setLive({ id, mine: true });
+      setLiveHost(me || names[0]);
+      setNotice('');
+    } catch {
+      setNotice('Couldn’t go live, so scores stay on this phone only.');
+    } finally {
+      setStarting(false);
+      setStep('score');
+    }
+  }
+
+  async function joinGame(g) {
+    setStarting(true);
+    try {
+      const rows = await fetchLiveScores(g.id);
+      ending.current = false;
+      submittedHere.current = false;
+      submittedBy.current = '';
+      pending.current = {};
+      setDate(g.date);
+      setCouches([couchFromRows(rows)]);
+      setLive({ id: g.id, mine: !!me && g.host === me });
+      setLiveHost(g.host);
+      setNotice('');
+      setStep('score');
+    } catch (e) {
+      setNotice('Couldn’t join: ' + (e.message || e));
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function endLiveGame() {
+    if (live?.mine) {
+      ending.current = true;
+      try { await cancelLiveGame(live.id); } catch { /* it'll expire on its own */ }
+    }
+    backToStart('');
+  }
+
   // Drag-to-reorder players on the score screen (by the ⋮⋮ handle).
   const cardRefs = useRef({});
   const dragRef = useRef(null);
+  const couchesRef = useRef(couches);
+  couchesRef.current = couches;
   const [drag, setDrag] = useState(null); // { name, dy } while dragging
 
   function movePlayer(ci, from, to) {
@@ -188,13 +360,26 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   }
 
   function onHandleUp() {
+    const d = dragRef.current;
     dragRef.current = null;
     setDrag(null);
+    if (live && d) {
+      // Wait a tick so the last move has rendered, then save the new order.
+      seq.current++;
+      const id = live.id;
+      setTimeout(() => liveWrite(() => liveSetOrder(id, Object.keys(couchesRef.current[d.ci].players))), 60);
+    }
   }
 
   function resetScores() {
     setCouches(cs => cs.map(c => ({ players: Object.fromEntries(Object.keys(c.players).map(n => [n, 0])) })));
     setConfirmReset(false);
+    if (live) { pending.current = {}; liveWrite(() => liveResetScores(live.id)); }
+  }
+
+  function changeDate(d) {
+    setDate(d);
+    if (live) liveWrite(() => liveSetDate(live.id, d));
   }
 
   // Ratings snapshot for the selected date.
@@ -208,6 +393,11 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     PLAYER_CITY[name] || players.find(p => p.name === name)?.city || 'DC';
 
   function togglePlayer(ci, name) {
+    if (live) {
+      const names = Object.keys(couches[ci].players);
+      if (names.includes(name)) liveWrite(() => liveRemovePlayer(live.id, name));
+      else liveWrite(() => liveAddPlayer(live.id, name, names.length));
+    }
     setCouches(cs => cs.map((c, i) => {
       if (i !== ci) return c;
       const p = { ...c.players };
@@ -217,6 +407,23 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   }
 
   function setScore(ci, name, delta) {
+    if (live) {
+      // Show the tap now; the database adds it atomically so phones never overwrite each other.
+      const cur = couches[ci].players[name] || 0;
+      if (cur + delta < 0 || cur + delta > 66) return;
+      pending.current[name] = (pending.current[name] || 0) + delta;
+      setCouches(cs => [{ players: { ...cs[0].players, [name]: Math.max(0, (cs[0].players[name] || 0) + delta) } }]);
+      seq.current++;
+      liveBump(live.id, name, delta)
+        .then(v => {
+          pending.current[name] = (pending.current[name] || 0) - delta;
+          if (typeof v === 'number') setCouches(cs => (name in cs[0].players && !dragRef.current)
+            ? [{ players: { ...cs[0].players, [name]: Math.max(0, v + (pending.current[name] || 0)) } }] : cs);
+        })
+        .catch(() => { pending.current[name] = (pending.current[name] || 0) - delta; })
+        .finally(() => { seq.current++; });
+      return;
+    }
     setCouches(cs => cs.map((c, i) => {
       if (i !== ci) return c;
       const p = { ...c.players };
@@ -227,12 +434,45 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
 
   async function handleSubmitClick() {
     if (isEditMode) { setShowConfirm(true); return; }
+    if (live) { submitLive(); return; }
     setSubmitting(true);
     try {
       await insertGame(date, couches, cityOf);
       saveDraft(null);
       await reload();
       onSubmit(date, couches);
+    } catch (e) {
+      alert('Failed to save scores: ' + (e.message || e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // Shared game: claim the submit first so two phones can't both save it.
+  async function submitLive() {
+    const id = live.id;
+    setSubmitting(true);
+    try {
+      const won = await claimLiveSubmit(id);
+      if (!won) {
+        setNotice('This game was already submitted from another phone.');
+        handleEnded({ status: 'submitted', date });
+        return;
+      }
+      submittedHere.current = true;
+      const final = [couchFromRows(await fetchLiveScores(id))];
+      try {
+        await insertGame(date, final, cityOf);
+      } catch (e) {
+        submittedHere.current = false;
+        await reopenLiveGame(id);
+        throw e;
+      }
+      try { await send('submitted', { by: me || 'Someone', date }); } catch { /* others see the status change */ }
+      clearLive();
+      saveDraft(null);
+      await reload();
+      onSubmit(date, final);
     } catch (e) {
       alert('Failed to save scores: ' + (e.message || e));
     } finally {
@@ -285,12 +525,31 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   return (
     <div className="scroll fade">
       <div className="pad">
+        {notice && <div className="live-notice" onClick={() => setNotice('')}>{notice}</div>}
+        {picking && !live && openGames.length > 0 && (
+          <div className="join-list">
+            {openGames.map(g => (
+              <button key={g.id} className="big-btn join-btn" disabled={starting} onClick={() => joinGame(g)}>
+                <span><span className="live-dot">●</span>{g.host === me ? 'Rejoin your game' : `Join ${g.host}’s game`}</span>
+                <span className="join-sub">
+                  {g.players.join(', ') || 'No players yet'}{g.date !== localToday() ? ` · ${fmtDate(g.date)}` : ''}
+                </span>
+              </button>
+            ))}
+            <div className="pp-divider">Or start a new game</div>
+          </div>
+        )}
         {picking && <div className="lfg-title">LFG! <span>Who’s playing?</span></div>}
         {!isEditMode && step === 'score' && (
           <div className="game-head">
             <div>
               <div className="gh-date">{date === localToday() ? 'Tonight' : fmtDate(date)}</div>
-              <div className="gh-sub">Tap + as you play, or fill it in at the end</div>
+              <div className="gh-sub">
+                {live && <span className="live-dot">● Live{phones > 1 ? ` · ${phones} phones` : ''}</span>}
+                {live
+                  ? (liveHost && !live.mine ? `${liveHost}’s game · anyone can tap` : 'Others can join from Play')
+                  : 'Tap + as you play, or fill it in at the end'}
+              </div>
             </div>
             <span className="gh-change" onClick={() => setStep('pick')}>← Players</span>
           </div>
@@ -307,7 +566,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           ? <div className="date-in" style={{ color: 'var(--gold-bright)', opacity: 0.75, cursor: 'default' }}>
               {fmtDate(date)}
             </div>
-          : <DateChoice value={date} onChange={setDate} disabled={submitting} />}
+          : <DateChoice value={date} onChange={changeDate} disabled={submitting} />}
         </>}
 
         {couches.map((couch, ci) => (
@@ -423,8 +682,8 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           </button>
         )}
         {picking && (
-          <button className="big-btn start-sticky" disabled={anyEmpty} onClick={() => setStep('score')}>
-            {anyEmpty ? 'Pick who’s playing' : `Start game · ${Object.keys(couches[0].players).length} player${Object.keys(couches[0].players).length > 1 ? 's' : ''}`}
+          <button className="big-btn start-sticky" disabled={anyEmpty || starting} onClick={startGame}>
+            {starting ? 'Starting…' : anyEmpty ? 'Pick who’s playing' : live ? 'Back to scores' : `Start game · ${Object.keys(couches[0].players).length} player${Object.keys(couches[0].players).length > 1 ? 's' : ''}`}
           </button>
         )}
         {scoring && <>
@@ -442,12 +701,20 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
               onClick={() => !submitting && setShowDeleteConfirm(true)}>🗑 Delete this game night</span>
           </div>
         )}
-        {!isEditMode && anyScored && (
+        {!isEditMode && (anyScored || live) && (
           <div className="hint">
-            Scores are saved on this phone as you go. ·{' '}
-            {confirmReset
-              ? <span style={{ color: 'var(--red)', cursor: 'pointer', textDecoration: 'underline' }} onClick={resetScores}>Tap again to reset all to 0</span>
-              : <span style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => setConfirmReset(true)}>Reset scores</span>}
+            {live ? 'Live: taps from every joined phone count.' : 'Scores are saved on this phone as you go.'}
+            {anyScored && <> ·{' '}
+              {confirmReset
+                ? <span style={{ color: 'var(--red)', cursor: 'pointer', textDecoration: 'underline' }} onClick={resetScores}>
+                    Tap again to reset {live ? 'everyone’s scores' : 'all'} to 0</span>
+                : <span style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => setConfirmReset(true)}>Reset scores</span>}</>}
+            {live && <> ·{' '}
+              {confirmEnd
+                ? <span style={{ color: 'var(--red)', cursor: 'pointer', textDecoration: 'underline' }} onClick={endLiveGame}>
+                    {live.mine ? 'Tap again to end it for everyone' : 'Tap again to leave'}</span>
+                : <span style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => setConfirmEnd(true)}>
+                    {live.mine ? 'End live game' : 'Leave game'}</span>}</>}
           </div>
         )}
         </>}

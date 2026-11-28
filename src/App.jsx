@@ -44,6 +44,7 @@ export default function App() {
     setRatingMap(buildRatingMap(data));
     setLastDate(data.length ? data[data.length - 1].date : '');
     setPlayers(pList);
+    return data;
   }
 
   useEffect(() => { reload(); }, []);
@@ -53,6 +54,13 @@ export default function App() {
     setToast(`Logged ${n} score${n > 1 ? 's' : ''} for ${fmtDate(date)} ✓`);
     setTimeout(() => setToast(''), 2600);
     setAskRulings(date);
+  }
+
+  // Another phone submitted the shared game this phone was in.
+  function handleRemoteSubmitted(date, by) {
+    setToast(`${by || 'Someone'} submitted the game ✓`);
+    setTimeout(() => setToast(''), 3200);
+    showResults(date);
   }
 
   function handleEdit(date) {
@@ -125,7 +133,7 @@ export default function App() {
 
       {tab === 'board' && <StandingsView couches={couches} ratingMap={ratingMap} lastDate={lastDate} onEdit={handleEdit} me={me} />}
       {tab === 'entry' && <EntryView onSubmit={handleSaved} reload={reload} lastDate={lastDate} ratingMap={ratingMap} players={players}
-        couches={couches} me={me} onChangeMe={() => setAskWho(true)} />}
+        couches={couches} me={me} onChangeMe={() => setAskWho(true)} onRemoteSubmitted={handleRemoteSubmitted} />}
       {tab === 'rulings' && <RulingsView key={rulingDate || 'rulings'} me={me} onChangeMe={() => setAskWho(true)}
         couches={couches} reload={reload} startAskDate={rulingDate}
         onAskDone={rulingDate ? () => showResults(rulingDate) : null} />}
