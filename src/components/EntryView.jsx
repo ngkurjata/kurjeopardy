@@ -252,14 +252,41 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const [confirmReset, setConfirmReset] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   // New games are two steps: pick who's playing, then keep score (live or at the end).
-  const [step, setStep] = useState(() => (draft || liveRec ? 'score' : 'pick'));
+  // 'pick' → 'score' (play live) or 'enter' (type final scores).
+  const [step, setStep] = useState(() => (liveRec ? 'score' : draft ? (draft.mode === 'enter' ? 'enter' : 'score') : 'pick'));
   const picking = !isEditMode && step === 'pick';
   const scoring = isEditMode || step === 'score';
+  const entering = !isEditMode && step === 'enter';
+  // Which start button this phone used last (highlighted next time).
+  const [playMode, setPlayMode] = useState(() => {
+    try { return localStorage.getItem('kurjeopardy.playMode') || 'live'; } catch { return 'live'; }
+  });
+  function rememberMode(m) {
+    setPlayMode(m);
+    try { localStorage.setItem('kurjeopardy.playMode', m); } catch { /* fine */ }
+  }
+  // Enter-scores text per player ('' until typed), so an empty box isn't a 0.
+  const [entry, setEntry] = useState(() =>
+    draft?.mode === 'enter' ? Object.fromEntries(Object.entries(draft.couches[0].players).map(([n, v]) => [n, String(v)])) : {});
+
+  function startEntering() {
+    rememberMode('enter');
+    setEntry({});
+    setCouches(cs => [{ players: Object.fromEntries(Object.keys(cs[0].players).map(n => [n, 0])) }]);
+    setNotice('');
+    setStep('enter');
+  }
+
+  function enterScore(name, text) {
+    const t = text.replace(/\D/g, '').slice(0, 2);
+    setEntry(e => ({ ...e, [name]: t }));
+    setCouches(cs => [{ players: { ...cs[0].players, [name]: Math.min(66, parseInt(t || '0', 10)) } }]);
+  }
 
   // Auto-save the tally on this phone as scores change (new entries only).
   useEffect(() => {
-    if (!isEditMode) saveDraft({ date, couches });
-  }, [date, couches, isEditMode]);
+    if (!isEditMode) saveDraft({ date, couches, mode: step === 'enter' ? 'enter' : 'live' });
+  }, [date, couches, isEditMode, step]);
 
   // Remember the live game (and last-seen tally) so a refresh rejoins.
   useEffect(() => {
@@ -413,6 +440,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
 
   async function startGame() {
     if (live) { setStep('score'); return; }
+    rememberMode('live');
     const names = Object.keys(couches[0].players);
     setStarting(true);
     setStarts({});
@@ -666,6 +694,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const couchTotals = couches.map(c => Object.values(c.players).reduce((a, b) => a + b, 0));
   const anyOver = couchTotals.some(t => t > 66);
   const anyEmpty = couches.some(c => Object.keys(c.players).length === 0);
+  const allEntered = myNames.length > 0 && myNames.every(n => (entry[n] ?? '') !== '');
   const anyScored = couchTotals.some(t => t > 0);
   // Per couch: whoever is furthest ahead of their target right now (👑).
   const couchLeaders = couches.map((c, ci) => {
@@ -694,6 +723,15 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           </div>
         )}
         {picking && <div className="lfg-title">LFG! <span>Who’s playing?</span></div>}
+        {entering && (
+          <div className="game-head">
+            <div>
+              <div className="gh-date">{date === localToday() ? 'Tonight' : fmtDate(date)}</div>
+              <div className="gh-sub">Type each player’s final score</div>
+            </div>
+            <span className="gh-change" onClick={() => setStep('pick')}>← Players</span>
+          </div>
+        )}
         {!isEditMode && step === 'score' && (
           <div className="game-head">
             <div>
@@ -715,9 +753,16 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
               <div className="rb-now">
                 {round
                   ? <>{ROUND_LABEL[round]} <span className="rb-clock">{fmtClock(elapsed)}</span></>
-                  : <span className="rb-idle">Press start when the show starts</span>}
+                  : <span className="rb-idle">Round clock not started</span>}
               </div>
               {next && <button className="rb-start" onClick={() => startRound(next)}>▶ Start {ROUND_LABEL[next]}</button>}
+              {next && (
+                <div className="rb-hint">
+                  {next === 'FJ'
+                    ? 'Tap Start Final when Ken starts reading the Final clue.'
+                    : `Tap Start ${ROUND_LABEL[next]} when Ken starts reading the first clue of the round.`}
+                </div>
+              )}
               {round && (confirmRestart
                 ? <span className="rb-restart danger" onClick={() => startRound(round)}>Tap again to restart {ROUND_LABEL[round]} clock</span>
                 : <span className="rb-restart" onClick={() => setConfirmRestart(true)}>↻ restart clock</span>)}
@@ -855,11 +900,53 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
             + Add Another Couch
           </button>
         )}
-        {picking && (
+        {picking && (live || anyEmpty || starting) && (
           <button className="big-btn start-sticky" disabled={anyEmpty || starting} onClick={startGame}>
-            {starting ? 'Starting…' : anyEmpty ? 'Pick who’s playing' : live ? 'Back to scores' : `Start game · ${Object.keys(couches[0].players).length} player${Object.keys(couches[0].players).length > 1 ? 's' : ''}`}
+            {starting ? 'Starting…' : anyEmpty ? 'Pick who’s playing' : 'Back to scores'}
           </button>
         )}
+        {picking && !live && !anyEmpty && !starting && (
+          <div className="start-choice start-sticky">
+            <button className={`big-btn ${playMode === 'live' ? '' : 'alt'}`} onClick={startGame}>
+              ▶ Play live<span>Tap scores as you watch</span>
+            </button>
+            <button className={`big-btn ${playMode === 'enter' ? '' : 'alt'}`} onClick={startEntering}>
+              ✏️ Enter scores<span>Type final scores</span>
+            </button>
+          </div>
+        )}
+
+        {entering && (
+          <div style={{ marginTop: 10 }}>
+            {myNames.map(name => {
+              const target = parseFloat(goalScore(name, myNames, snapshot));
+              const v = couches[0].players[name] || 0;
+              return (
+                <div className="enter-row" key={name}>
+                  <Avatar name={name} size={34} />
+                  <div className="enter-name">
+                    <div>{name}</div>
+                    <div className="vs-line">Target {target.toFixed(1)}</div>
+                  </div>
+                  <button className="enter-step" disabled={submitting || !(entry[name] > 0)}
+                    onClick={() => enterScore(name, String(Math.max(0, v - 1)))}>−</button>
+                  <input className="enter-in" type="text" inputMode="numeric" pattern="[0-9]*" placeholder="–"
+                    value={entry[name] ?? ''} disabled={submitting} aria-label={`${name}’s score`}
+                    onChange={e => enterScore(name, e.target.value)} />
+                  <button className="enter-step" disabled={submitting}
+                    onClick={() => enterScore(name, String(Math.min(66, (entry[name] ? v : 0) + 1)))}>+</button>
+                </div>
+              );
+            })}
+            {couchTotals[0] > 66 && <div className="total-chip bad">Over the max! ({couchTotals[0]} / 66)</div>}
+          </div>
+        )}
+        {entering && <>
+          <button className="big-btn" disabled={anyOver || submitting || !allEntered} onClick={handleSubmitClick}>
+            {submitting ? 'Saving…' : allEntered ? 'Submit Scores' : 'Enter every score'}
+          </button>
+          <div className="hint">Type 0 for anyone who didn’t get one.</div>
+        </>}
         {scoring && <>
         <div className="hint">
           Target scores are based on past performance, and adjust as more games are played.
