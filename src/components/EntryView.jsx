@@ -7,9 +7,10 @@ import { Avatar, fmtDate, localToday, DateChoice } from './shared.jsx';
 import { orderPlayersFor } from '../viewer.js';
 import {
   loadLive, saveLive, useLiveGame, createLiveGame, fetchOpenLiveGames, fetchLiveScores,
-  liveBump, liveAddPlayer, liveRemovePlayer, liveSetOrder, liveResetScores, liveSetDate, liveSetRound,
-  claimLiveSubmit, reopenLiveGame, cancelLiveGame,
+  liveBump, liveAddPlayer, liveRemovePlayer, liveSetOrder, liveResetScores, liveSetDate,
+  claimLiveSubmit, reopenLiveGame, cancelLiveGame, liveStartRound, fetchGhostGames,
 } from '../live.js';
+import { ROUND_ORDER, ROUND_LABEL, currentRound, ghostScoresAt, fmtClock, demoGhostGames } from '../ghost.js';
 
 // live_scores rows -> one couch, in card order, with this phone's unsent taps added on.
 function couchFromRows(rows, pending = {}) {
@@ -18,49 +19,68 @@ function couchFromRows(rows, pending = {}) {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const ROUNDS = [['J', 'Jeopardy'], ['DJ', 'Double'], ['FJ', 'Final']];
+// Round clocks for a single-phone game (a live game keeps them in the database).
+const ROUNDS_KEY = 'kurjeopardy.rounds';
+function loadLocalRounds(date) {
+  try {
+    const r = JSON.parse(localStorage.getItem(ROUNDS_KEY) || 'null');
+    return r && r.date === date ? r.starts : {};
+  } catch { return {}; }
+}
+function saveLocalRounds(date, starts) {
+  try { localStorage.setItem(ROUNDS_KEY, JSON.stringify({ date, starts })); } catch { /* fine */ }
+}
+const GHOST_DEMO = typeof location !== 'undefined' && new URLSearchParams(location.search).has('ghostdemo');
+
+function usePref(key, initial) {
+  const [v, setV] = useState(() => {
+    try { const s = localStorage.getItem(key); return s == null ? initial : JSON.parse(s); } catch { return initial; }
+  });
+  const set = x => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch { /* fine */ } };
+  return [v, set];
+}
 
 // ── Live leaderboard (pinned above the score cards) ──────────────────────────
 // Rows keep a stable DOM order and slide to their rank with a transform, so
-// rank changes animate. Ties share a place (1, 1, 3).
-function LiveBoard({ players, snapshot }) {
-  const [mode, setMode] = useState(() => {
-    try { return localStorage.getItem('kurjeopardy.boardMode') || 'hcp'; } catch { return 'hcp'; }
-  });
-  function pickMode(m) {
-    setMode(m);
-    try { localStorage.setItem('kurjeopardy.boardMode', m); } catch { /* fine */ }
-  }
+// rank changes animate. Ties share a place (1, 1, 3). Ghosts are players from
+// other games on this date, replayed at the same point in the round.
+function LiveBoard({ players, snapshot, ghosts = [], ghostsAvailable = false, demo = false }) {
+  const [mode, setMode] = usePref('kurjeopardy.boardMode2', 'hcp');
+  const [showGhosts, setShowGhosts] = usePref('kurjeopardy.showGhosts', true);
   const names = Object.keys(players);
   const rows = names.map(n => {
     const target = parseFloat(goalScore(n, names, snapshot));
-    const score = players[n];
-    return { name: n, score, vs: score - target, key: mode === 'hcp' ? score - target : score };
+    return { key: n, name: n, score: players[n], vs: players[n] - target };
   });
-  const ranked = [...rows].sort((a, b) => b.key - a.key || a.name.localeCompare(b.name));
+  if (showGhosts) for (const g of ghosts) {
+    const target = parseFloat(goalScore(g.name, g.players, snapshot));
+    rows.push({ key: `👻${g.key}`, name: g.name, score: g.score, vs: g.score - target, ghost: true });
+  }
+  for (const r of rows) r.rank = mode === 'hcp' ? r.vs : r.score;
+  const ranked = [...rows].sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   const place = {}, pos = {};
   ranked.forEach((r, i) => {
-    pos[r.name] = i;
-    place[r.name] = i > 0 && Math.abs(r.key - ranked[i - 1].key) < 0.05 ? place[ranked[i - 1].name] : i + 1;
+    pos[r.key] = i;
+    place[r.key] = i > 0 && Math.abs(r.rank - ranked[i - 1].rank) < 0.05 ? place[ranked[i - 1].key] : i + 1;
   });
   const anyScored = rows.some(r => r.score > 0);
-  const rowH = names.length > 5 ? 26 : 32;
+  const rowH = rows.length > 5 ? 26 : 32;
   return (
     <div className="lb">
       <div className="lb-head">
-        <span>Leaderboard</span>
+        <span>Leaderboard{demo && <span className="lb-demo">Demo ghosts</span>}</span>
         <div className="lb-toggle">
-          <button className={mode === 'hcp' ? 'on' : ''} onClick={() => pickMode('hcp')}>vs target</button>
-          <button className={mode === 'pure' ? 'on' : ''} onClick={() => pickMode('pure')}>straight up</button>
+          <button className={mode === 'hcp' ? 'on' : ''} onClick={() => setMode('hcp')}>vs target</button>
+          <button className={mode === 'pure' ? 'on' : ''} onClick={() => setMode('pure')}>straight up</button>
         </div>
       </div>
       <div className="lb-scroll" style={{ maxHeight: rowH * 5 + 2 }}>
-        <div className="lb-rows" style={{ height: rowH * names.length }}>
-          {[...rows].sort((a, b) => a.name.localeCompare(b.name)).map(r => (
-            <div key={r.name} className={`lb-row ${anyScored && place[r.name] === 1 ? 'first' : ''}`}
-              style={{ height: rowH, transform: `translateY(${pos[r.name] * rowH}px)` }}>
-              <span className="lb-place">{anyScored ? place[r.name] : '–'}</span>
-              <span className="lb-name">{r.name}</span>
+        <div className="lb-rows" style={{ height: rowH * rows.length }}>
+          {[...rows].sort((a, b) => a.key.localeCompare(b.key)).map(r => (
+            <div key={r.key} className={`lb-row ${anyScored && place[r.key] === 1 ? 'first' : ''} ${r.ghost ? 'ghost' : ''}`}
+              style={{ height: rowH, transform: `translateY(${pos[r.key] * rowH}px)` }}>
+              <span className="lb-place">{anyScored ? place[r.key] : '–'}</span>
+              <span className="lb-name">{r.ghost && '👻 '}{r.name}</span>
               <span className="lb-score">{r.score}</span>
               <span className="lb-vs" style={{ color: r.vs >= 0 ? 'var(--green)' : '#f0938e' }}>
                 {r.vs >= 0 ? '+' : '−'}{Math.abs(r.vs).toFixed(1)}<small> vs target</small>
@@ -69,6 +89,11 @@ function LiveBoard({ players, snapshot }) {
           ))}
         </div>
       </div>
+      {ghostsAvailable && (
+        <label className="lb-ghost-toggle">
+          <input type="checkbox" checked={showGhosts} onChange={e => setShowGhosts(e.target.checked)} /> Show ghosts
+        </label>
+      )}
     </div>
   );
 }
@@ -200,13 +225,19 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const [openGames, setOpenGames] = useState([]);
   const [starting, setStarting] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [round, setRound] = useState(null); // 'J' | 'DJ' | 'FJ'; null hides the control (no round column yet)
+  // Round clocks: { J, DJ, FJ } start times (ms). roundsOn is false for a live
+  // game until the database confirms round clocks exist.
+  const [starts, setStarts] = useState(() => liveRec?.starts || (liveRec ? {} : loadLocalRounds(date)));
+  const [roundsOn, setRoundsOn] = useState(() => !liveRec || !!liveRec.starts);
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const clockOffset = useRef(0);  // server clock minus this phone's clock, when known
+  const [ghostGames, setGhostGames] = useState(null); // other games on this date, or null if unavailable
   const pending = useRef({});     // player -> taps sent but not yet confirmed
   const seq = useRef(0);          // bumps on every write so stale polls get ignored
   const ending = useRef(false);   // the game finished; stop reacting to updates
   const submittedHere = useRef(false);
   const submittedBy = useRef('');
-  const roundWrite = useRef(0);   // round change in flight: don't let a stale read flip it back
 
   // If the viewer picks their name while this screen is open, pre-select them
   // on an untouched first couch.
@@ -232,8 +263,61 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
 
   // Remember the live game (and last-seen tally) so a refresh rejoins.
   useEffect(() => {
-    if (live) saveLive({ ...live, host: liveHost, date, couches });
-  }, [live, liveHost, date, couches]);
+    if (live) saveLive({ ...live, host: liveHost, date, couches, starts: roundsOn ? starts : null });
+  }, [live, liveHost, date, couches, starts, roundsOn]);
+
+  // Single-phone games keep their round clocks on this phone.
+  useEffect(() => {
+    if (!isEditMode && !live) saveLocalRounds(date, starts);
+  }, [isEditMode, live, date, starts]);
+
+  // Round clock ticks once a second while a round is running.
+  const round = currentRound(starts);
+  useEffect(() => {
+    if (isEditMode || step !== 'score' || !round) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [isEditMode, step, round]);
+  const elapsed = round ? Math.max(0, now + clockOffset.current - starts[round]) : 0;
+
+  // Ghosts: other live games on this date, refreshed every few seconds.
+  useEffect(() => {
+    if (isEditMode || step !== 'score') return;
+    let alive = true;
+    const load = () => fetchGhostGames(date, live?.id).then(g => alive && setGhostGames(g)).catch(() => {});
+    load();
+    const t = setInterval(load, 5000);
+    return () => { alive = false; clearInterval(t); };
+  }, [isEditMode, step, date, live?.id]);
+
+  const myNames = Object.keys(couches[0]?.players || {});
+  const myNamesKey = myNames.join('|');
+  const demoGames = useMemo(() => (GHOST_DEMO ? demoGhostGames(myNamesKey.split('|')) : []), [myNamesKey]);
+  const ghostRows = [];
+  for (const g of [...(ghostGames || []), ...demoGames]) {
+    const scores = ghostScoresAt(g.events, g.starts, round, elapsed, g.players);
+    for (const name of Object.keys(scores)) {
+      if (myNames.includes(name)) continue; // already playing in this game
+      ghostRows.push({ key: `${g.id}:${name}`, name, score: scores[name], players: g.players });
+    }
+  }
+
+  // Start (or restart) a round's clock. Live games share it through the database.
+  async function startRound(r) {
+    setConfirmRestart(false);
+    const t0 = Date.now();
+    setNow(t0);
+    setStarts(s => ({ ...s, [r]: t0 + clockOffset.current }));
+    if (!live) return;
+    seq.current++;
+    try {
+      const serverMs = await liveStartRound(live.id, r);
+      clockOffset.current = serverMs - (t0 + Date.now()) / 2;
+      setStarts(s => ({ ...s, [r]: serverMs }));
+    } catch (e) {
+      setNotice('Couldn’t start the round clock: ' + (e.message || e));
+    } finally { seq.current++; }
+  }
 
   // Games other phones have going, offered on the pick screen.
   useEffect(() => {
@@ -249,7 +333,9 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     saveLive(null);
     setLive(null);
     setLiveHost('');
-    setRound(null);
+    setStarts({});
+    setRoundsOn(true);
+    setConfirmRestart(false);
     setConfirmEnd(false);
     pending.current = {};
   }
@@ -288,13 +374,15 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
 
   const { phones, send } = useLiveGame(live?.id, me, {
     seq: () => seq.current,
-    onSnapshot(game, rows, startSeq) {
+    onSnapshot(game, rows, startSeq, roundStarts) {
       if (ending.current) return;
       if (!game || game.status !== 'open') { handleEnded(game || { status: 'cancelled' }); return; }
       setLiveHost(game.host);
-      if (!roundWrite.current) setRound(game.round || null);
       if (game.date && game.date !== date) setDate(game.date);
-      if (dragRef.current || startSeq !== seq.current) return; // a write of ours raced this read
+      if (startSeq !== seq.current) return; // a write of ours raced this read
+      setRoundsOn(roundStarts != null);
+      if (roundStarts) setStarts(roundStarts);
+      if (dragRef.current) return;
       setCouches([couchFromRows(rows, pending.current)]);
     },
     onRow(row) {
@@ -327,6 +415,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     if (live) { setStep('score'); return; }
     const names = Object.keys(couches[0].players);
     setStarting(true);
+    setStarts({});
     try {
       const id = await Promise.race([
         createLiveGame(date, me || names[0], names),
@@ -335,6 +424,8 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       ending.current = false;
       submittedHere.current = false;
       submittedBy.current = '';
+      setStarts({});
+      setRoundsOn(false); // until the first read confirms round clocks exist
       setLive({ id, mine: true });
       setLiveHost(me || names[0]);
       setNotice('');
@@ -354,6 +445,8 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       submittedHere.current = false;
       submittedBy.current = '';
       pending.current = {};
+      setStarts({});
+      setRoundsOn(false);
       setDate(g.date);
       setCouches([couchFromRows(rows)]);
       setLive({ id: g.id, mine: !!me && g.host === me });
@@ -436,13 +529,6 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     if (live) { pending.current = {}; liveWrite(() => liveResetScores(live.id)); }
   }
 
-  // Which round the game is in; every tap is logged against it.
-  async function changeRound(k) {
-    setRound(k);
-    roundWrite.current++;
-    try { await liveWrite(() => liveSetRound(live.id, k)); }
-    finally { roundWrite.current--; }
-  }
 
   function changeDate(d) {
     setDate(d);
@@ -506,6 +592,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     try {
       await insertGame(date, couches, cityOf);
       saveDraft(null);
+      saveLocalRounds(date, {});
       await reload();
       onSubmit(date, couches);
     } catch (e) {
@@ -621,15 +708,25 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
             <span className="gh-change" onClick={() => setStep('pick')}>← Players</span>
           </div>
         )}
-        {!isEditMode && step === 'score' && live && round && (
-          <div className="round-seg" role="group" aria-label="Round">
-            {ROUNDS.map(([k, label]) => (
-              <button key={k} className={round === k ? 'on' : ''} onClick={() => changeRound(k)}>{label}</button>
-            ))}
-          </div>
-        )}
-        {!isEditMode && step === 'score' && Object.keys(couches[0]?.players || {}).length > 0 && (
-          <LiveBoard players={couches[0].players} snapshot={snapshot} />
+        {!isEditMode && step === 'score' && roundsOn && (() => {
+          const next = ROUND_ORDER[round ? ROUND_ORDER.indexOf(round) + 1 : 0];
+          return (
+            <div className="round-bar">
+              <div className="rb-now">
+                {round
+                  ? <>{ROUND_LABEL[round]} <span className="rb-clock">{fmtClock(elapsed)}</span></>
+                  : <span className="rb-idle">Press start when the show starts</span>}
+              </div>
+              {next && <button className="rb-start" onClick={() => startRound(next)}>▶ Start {ROUND_LABEL[next]}</button>}
+              {round && (confirmRestart
+                ? <span className="rb-restart danger" onClick={() => startRound(round)}>Tap again to restart {ROUND_LABEL[round]} clock</span>
+                : <span className="rb-restart" onClick={() => setConfirmRestart(true)}>↻ restart clock</span>)}
+            </div>
+          );
+        })()}
+        {!isEditMode && step === 'score' && myNames.length > 0 && (
+          <LiveBoard players={couches[0].players} snapshot={snapshot} ghosts={ghostRows}
+            ghostsAvailable={ghostRows.length > 0} demo={GHOST_DEMO} />
         )}
         {(isEditMode || picking) && <>
         <div className="field-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

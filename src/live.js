@@ -107,9 +107,46 @@ export async function liveSetDate(id, date) {
   if (error) throw error;
 }
 
-export async function liveSetRound(id, round) {
-  const { error } = await supabase.from('live_games').update({ round }).eq('id', id);
+// ── Rounds and ghosts ────────────────────────────────────────────────────────
+
+const startsMap = rows => Object.fromEntries((rows || []).map(r => [r.round, Date.parse(r.started_at)]));
+
+// { J, DJ, FJ } start times in ms, or null if round clocks aren't set up in the database.
+export async function fetchRoundStarts(id) {
+  const { data, error } = await supabase.from('live_round_starts')
+    .select('round, started_at').eq('game_id', id);
+  if (error) return null;
+  return startsMap(data);
+}
+
+// Starts (or restarts) a round's clock; returns the start time in ms.
+export async function liveStartRound(id, round) {
+  const { data, error } = await supabase.rpc('live_start_round', { gid: id, r: round });
   if (error) throw error;
+  return Date.parse(data);
+}
+
+// Other live games on this date that have started a round, with their taps:
+// [{ id, host, players, starts, events }]. null if ghosts aren't set up.
+export async function fetchGhostGames(date, excludeId) {
+  let q = supabase.from('live_games')
+    .select('id, host, live_scores(player, position), live_round_starts(round, started_at)')
+    .eq('date', date).in('status', ['open', 'submitted']);
+  if (excludeId) q = q.neq('id', excludeId);
+  const { data: games, error } = await q;
+  if (error) return null;
+  const started = games.filter(g => g.live_round_starts?.length);
+  if (!started.length) return [];
+  const { data: events, error: e2 } = await supabase.from('live_events')
+    .select('game_id, player, round, score, at').in('game_id', started.map(g => g.id)).order('at');
+  if (e2) return null;
+  return started.map(g => ({
+    id: g.id,
+    host: g.host,
+    players: [...(g.live_scores || [])].sort((a, b) => a.position - b.position).map(s => s.player),
+    starts: startsMap(g.live_round_starts),
+    events: events.filter(e => e.game_id === g.id),
+  }));
 }
 
 // Claims the submit. True only for the one phone that flips it from open.
@@ -149,8 +186,8 @@ export function useLiveGame(id, me, handlers) {
     const pull = async () => {
       const seq = h.current.seq?.();
       try {
-        const [game, rows] = await Promise.all([fetchLiveGame(id), fetchLiveScores(id)]);
-        if (alive) h.current.onSnapshot(game, rows, seq);
+        const [game, rows, starts] = await Promise.all([fetchLiveGame(id), fetchLiveScores(id), fetchRoundStarts(id)]);
+        if (alive) h.current.onSnapshot(game, rows, seq, starts);
       } catch { /* offline: try again next tick */ }
     };
     pull();
@@ -171,6 +208,10 @@ export function useLiveGame(id, me, handlers) {
         if (status === 'SUBSCRIBED') { ch.track({ me: me || '' }); pull(); }
       });
     chRef.current = ch;
+    // Round clocks on their own channel, so a missing table can't break score sync.
+    const rch = supabase.channel(`live-rounds:${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'live_round_starts', filter: `game_id=eq.${id}` }, () => pull())
+      .subscribe();
 
     const timer = setInterval(pull, 3000);
     const onVis = () => { if (document.visibilityState === 'visible') pull(); };
@@ -181,6 +222,7 @@ export function useLiveGame(id, me, handlers) {
       clearTimeout(soon);
       document.removeEventListener('visibilitychange', onVis);
       supabase.removeChannel(ch);
+      supabase.removeChannel(rch);
       chRef.current = null;
     };
   }, [id, me]);
