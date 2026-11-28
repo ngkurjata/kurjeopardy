@@ -114,7 +114,7 @@ function LiveBoard({ players, finals = {}, snapshot, ghosts = [], ghostsAvailabl
               <span className="lb-place">{anyScored ? place[r.key] : '–'}</span>
               <span className="lb-name">{r.ghost && '👻 '}{r.name}{r.est && <span className="lb-est">est.</span>}{r.final != null &&
                 <span className={`lb-fj ${r.final ? 'right' : 'wrong'}`}>{finalMark(r.final)}</span>}</span>
-              <span className="lb-score">{r.est || !Number.isInteger(r.score) ? `~${r.score.toFixed(1)}` : r.score}</span>
+              <span className="lb-score">{Number.isInteger(r.score) ? r.score : `~${r.score.toFixed(1)}`}</span>
               <span className="lb-vs" style={{ color: r.vs >= 0 ? 'var(--green)' : '#f0938e' }}>
                 {r.vs >= 0 ? '+' : '−'}{Math.abs(r.vs).toFixed(1)}<small> vs target</small>
               </span>
@@ -854,7 +854,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
               </div>
               {next && <button className="rb-start" onClick={() => startRound(next)}>{ROUND_START_LABEL[next]}</button>}
               {next && <div className="rb-hint">{ROUND_HINT[next]}</div>}
-              {round === 'FJ' && <div className="rb-hint">Mark who got Final right ✓ or wrong ✗ on each card.</div>}
+              {round === 'FJ' && <div className="rb-hint">Mark Final right ✓ or wrong ✗ on each card. Marking doesn’t change the score; tap + if it counts as a point.</div>}
               {TIMED(round) && (confirmRestart
                 ? <span className="rb-restart danger" onClick={() => startRound(round)}>Tap again to restart {ROUND_LABEL[round]} clock</span>
                 : <span className="rb-restart" onClick={() => setConfirmRestart(true)}>↻ restart clock</span>)}
@@ -1041,10 +1041,10 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           </div>
         )}
         {entering && <>
+          <PartialCheck checked={partial} onChange={setPartial} disabled={submitting} />
           <button className="big-btn" disabled={anyOver || submitting || !allEntered} onClick={handleSubmitClick}>
             {submitting ? 'Saving…' : allEntered ? 'Submit Scores' : 'Enter every score'}
           </button>
-          <PartialCheck checked={partial} onChange={setPartial} disabled={submitting} />
           <div className="hint">Type 0 for anyone who didn’t get one.</div>
         </>}
         {scoring && <>

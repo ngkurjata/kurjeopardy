@@ -446,3 +446,6 @@ select.date-in{appearance:none;-webkit-appearance:none;}
 .mt-nm{min-width:0;overflow:hidden;}
 .mt-nm,.mt-nights{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .lb-colhead .avatar-sp{width:38px;flex-shrink:0;}
+.champ-note{margin-top:6px;font-size:11px;color:#a9afe6;line-height:1.4;}
+.start-choice.start-sticky{background:rgba(2,3,26,.88);padding:8px;margin:0 -8px;border-radius:16px;box-shadow:0 -6px 18px rgba(0,0,0,.5);}
+.enter-name .vs-line{font-family:'Libre Franklin',sans-serif;font-size:11px;font-weight:400;color:#a9afe6;margin-top:1px;}

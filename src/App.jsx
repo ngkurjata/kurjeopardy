@@ -22,6 +22,7 @@ export default function App() {
   const [lastDate, setLastDate] = useState('');
   const [players, setPlayers] = useState(INITIAL_PLAYERS);
   const [editTarget, setEditTarget] = useState(null); // { date, couches } | null
+  const [boardNight, setBoardNight] = useState(null); // Standings night to open on
   const [me, setMeState] = useState(getMe);           // who's viewing on this device
   const [askWho, setAskWho] = useState(() => !getMe());
   // After a game: ask about rulings, then show that night's results.
@@ -64,6 +65,8 @@ export default function App() {
   }
 
   function handleEdit(date) {
+    setBoardNight(date); // come back to this night after editing
+
     setEditTarget({ date, couches: couches.filter(c => c.date === date) });
   }
 
@@ -131,14 +134,15 @@ export default function App() {
         <div className="tagline">The Kurjata Family League</div>
       </header>
 
-      {tab === 'board' && <StandingsView couches={couches} ratingMap={ratingMap} lastDate={lastDate} onEdit={handleEdit} me={me} />}
+      {tab === 'board' && <StandingsView couches={couches} ratingMap={ratingMap} lastDate={lastDate} onEdit={handleEdit} me={me}
+        startNight={boardNight} />}
       {tab === 'entry' && <EntryView onSubmit={handleSaved} reload={reload} lastDate={lastDate} ratingMap={ratingMap} players={players}
         couches={couches} me={me} onChangeMe={() => setAskWho(true)} onRemoteSubmitted={handleRemoteSubmitted} />}
       {tab === 'rulings' && <RulingsView key={rulingDate || 'rulings'} me={me} onChangeMe={() => setAskWho(true)}
         couches={couches} reload={reload} startAskDate={rulingDate}
         onAskDone={rulingDate ? () => showResults(rulingDate) : null} />}
       {tab === 'results' && resultsDate && <NightResultsView date={resultsDate} couches={couches} ratingMap={ratingMap}
-        onRuling={() => startRuling(resultsDate)} onDone={() => setTab('board')} />}
+        onRuling={() => startRuling(resultsDate)} onDone={() => { setBoardNight(resultsDate); setTab('board'); }} />}
 
       {askRulings && (
         <div className="modal-back">
@@ -162,7 +166,7 @@ export default function App() {
       <nav>
         <button className={tab === 'entry' ? 'on' : ''} onClick={() => setTab('entry')}>
           {Ico.plus}<span>Play</span></button>
-        <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>
+        <button className={tab === 'board' ? 'on' : ''} onClick={() => { setBoardNight(null); setTab('board'); }}>
           {Ico.trophy}<span>Standings</span></button>
         <button className={tab === 'rulings' ? 'on' : ''} onClick={() => setTab('rulings')}>
           {Ico.gavel}<span>Rulings</span></button>

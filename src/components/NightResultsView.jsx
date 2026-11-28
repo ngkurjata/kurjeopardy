@@ -9,6 +9,8 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
   const straight = [...res].sort((a, b) => b.score - a.score);
   const handicapped = [...res].sort((a, b) => b.index - a.index);
   const champ = handicapped.find(r => !r.provisional);
+  // New players (still provisional) can top the list but can't take the trophy.
+  const newAhead = champ ? handicapped.slice(0, handicapped.indexOf(champ)).map(r => r.name) : [];
   const topScore = straight[0]?.score;
   // Partial games: listed without a place; no index (they don't count).
   const partial = useMemo(() => dayResults(date, couches, ratingMap, true).filter(r => r.partial), [date, couches, ratingMap]);
@@ -42,13 +44,18 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
             <div className="idx" style={{ color: idxColor(champ.index) }}>
               {champ.score} vs a target of {champ.expected.toFixed(1)} ({fmtIdx(champ.index)})
             </div>
+            {newAhead.length > 0 && (
+              <div className="champ-note">
+                {newAhead.join(' and ')} finished higher but {newAhead.length > 1 ? 'are' : 'is'} new (under 5 games), so not eligible for the trophy yet.
+              </div>
+            )}
           </div>
         )}
 
         <div className="section-title">Handicapped</div>
         <div className="card" style={{ padding: '4px 2px' }}>
           {handicapped.map((r, i) => (
-            <div className="lb-row" key={r.name}>
+            <div className="lb-row" key={`${r.name}:${i}`}>
               <div className={`rank r${i + 1}`}>{i + 1}</div>
               <Avatar name={r.name} />
               <div className="lb-name">
@@ -64,7 +71,7 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
         <div className="section-title">Straight up</div>
         <div className="card" style={{ padding: '4px 2px' }}>
           {straight.map((r, i) => (
-            <div className="lb-row" key={r.name}>
+            <div className="lb-row" key={`${r.name}:${i}`}>
               <div className={`rank r${i + 1}`}>{i + 1}</div>
               <Avatar name={r.name} />
               <div className="lb-name">

@@ -27,12 +27,15 @@ function Badge({ scope, k }) {
     : <div className={`avatar city-${k}`} style={{ width: 34, height: 34, fontSize: 12 }}>{k}</div>;
 }
 
-export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me = '' }) {
+export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me = '', startNight = null }) {
   const [scope, setScope] = useState('ind');   // ind | city
   const [mode, setMode] = useState('hcp');    // pure | hcp
   const [period, setPeriod] = useState('day');
   const allDates = useMemo(() => [...new Set(couches.map(c => c.date))].sort(), [couches]);
-  const [nightIdx, setNightIdx] = useState(null); // null = latest night
+  const [nightIdx, setNightIdx] = useState(() => {
+    const i = startNight ? allDates.indexOf(startNight) : -1;
+    return i >= 0 ? i : null; // null = latest night
+  });
   const ni = nightIdx ?? allDates.length - 1;
   const night = allDates[ni] || lastDate;
 
@@ -104,8 +107,8 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
             {(nightRows.length > 0 || partialRows.length > 0) && (
               <div className="lb-row lb-colhead"><div className="rank" /><div className="avatar-sp" /><div className="lb-name" /><div className="fj-col">Final</div><div className="lb-score" /></div>
             )}
-            {nightRows.map(r => (
-              <div className="lb-row" key={r.key}>
+            {nightRows.map((r, i) => (
+              <div className="lb-row" key={`${r.key}:${i}`}>
                 <div className={`rank r${r.place}`}>{(nightCounted && MEDALS[r.place]) || r.place}</div>
                 <Badge scope={scope} k={r.key} />
                 <div className="lb-name">

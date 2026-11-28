@@ -118,7 +118,7 @@ export function demoGhostGames(exclude = []) {
           score[n] += delta;
           events.push({ player: n, round: r, delta, score: score[n], at: starts[r] + t });
         }
-        t += 15_000 + rand() * 25_000;
+        t += 30_000 + rand() * 45_000; // a tap every 30-75s: about 15-20 points by Final
       }
     }
     finals[n] = rand() < 0.6;
