@@ -76,6 +76,9 @@ function usePref(key, initial) {
 // Rows keep a stable DOM order and slide to their rank with a transform, so
 // rank changes animate. Ties share a place (1, 1, 3). Ghosts are players from
 // other games on this date, replayed at the same point in the round.
+const fmtScore = v => (Number.isInteger(v) ? String(v) : `~${v.toFixed(1)}`);
+const fmtVs = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`;
+
 function LiveBoard({ players, finals = {}, snapshot, ghosts = [], ghostsAvailable = false, demo = false }) {
   const [mode, setMode] = usePref('kurjeopardy.boardMode2', 'hcp');
   const [showGhosts, setShowGhosts] = usePref('kurjeopardy.showGhosts', true);
@@ -114,10 +117,11 @@ function LiveBoard({ players, finals = {}, snapshot, ghosts = [], ghostsAvailabl
               <span className="lb-place">{anyScored ? place[r.key] : '–'}</span>
               <span className="lb-name">{r.ghost && '👻 '}{r.name}{r.est && <span className="lb-est">est.</span>}{r.final != null &&
                 <span className={`lb-fj ${r.final ? 'right' : 'wrong'}`}>{finalMark(r.final)}</span>}</span>
-              <span className="lb-score">{Number.isInteger(r.score) ? r.score : `~${r.score.toFixed(1)}`}</span>
-              <span className="lb-vs" style={{ color: r.vs >= 0 ? 'var(--green)' : '#f0938e' }}>
-                {r.vs >= 0 ? '+' : '−'}{Math.abs(r.vs).toFixed(1)}<small> vs target</small>
-              </span>
+              {/* The ranked number is the one big number on the right; the other is small and muted. */}
+              <span className="lb-other">{mode === 'hcp' ? `score ${fmtScore(r.score)}` : `${fmtVs(r.vs)} vs target`}</span>
+              {mode === 'hcp'
+                ? <span className="lb-main" style={{ color: r.vs >= 0 ? 'var(--green)' : '#f0938e' }}>{fmtVs(r.vs)}</span>
+                : <span className="lb-main lb-main-score">{fmtScore(r.score)}</span>}
             </div>
           ))}
         </div>
