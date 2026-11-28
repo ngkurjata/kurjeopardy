@@ -117,8 +117,7 @@ function LiveBoard({ players, finals = {}, snapshot, ghosts = [], ghostsAvailabl
               <span className="lb-place">{anyScored ? place[r.key] : '–'}</span>
               <span className="lb-name">{r.ghost && '👻 '}{r.name}{r.est && <span className="lb-est">est.</span>}{r.final != null &&
                 <span className={`lb-fj ${r.final ? 'right' : 'wrong'}`}>{finalMark(r.final)}</span>}</span>
-              {/* The ranked number is the one big number on the right; the other is small and muted. */}
-              <span className="lb-other">{mode === 'hcp' ? `score ${fmtScore(r.score)}` : `${fmtVs(r.vs)} vs target`}</span>
+              {/* Only the number for the selected mode (the header toggle says which). */}
               {mode === 'hcp'
                 ? <span className="lb-main" style={{ color: r.vs >= 0 ? 'var(--green)' : '#f0938e' }}>{fmtVs(r.vs)}</span>
                 : <span className="lb-main lb-main-score">{fmtScore(r.score)}</span>}
