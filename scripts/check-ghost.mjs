@@ -1,6 +1,6 @@
 // Quick checks for the ghost-race math: node scripts/check-ghost.mjs
 import assert from 'node:assert/strict';
-import { ghostScoresAt, currentRound, fmtClock, demoGhostGames } from '../src/ghost.js';
+import { ghostScoresAt, currentRound, fmtClock, demoGhostGames, estimatedScoreAt, SEGMENT_MINUTES, demoEstimatedGhosts } from '../src/ghost.js';
 
 const T = 1_000_000;
 const H = 3_600_000;
@@ -57,4 +57,21 @@ for (const p of demo.players) {
   const last = demo.events.filter(e => e.player === p).at(-1);
   assert.equal(atEnd[p], last ? last.score : 0);
 }
+// Estimated ghosts (saved score, no taps). 18 with Final ✓ -> 17 before Final.
+const MIN = 60_000;
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+assert.equal(SEGMENT_MINUTES, 6);
+near(estimatedScoreAt(18, true, null, 0), 0);                  // not started
+near(estimatedScoreAt(18, true, 'J', 0), 0);                   // start of part 1
+near(estimatedScoreAt(18, true, 'J', 3 * MIN), 17 / 6);        // halfway through part 1
+near(estimatedScoreAt(18, true, 'J', 20 * MIN), 17 / 3);       // capped at part 1's share
+near(estimatedScoreAt(18, true, 'J2', 0), 17 / 3);             // part 1 counted in full
+near(estimatedScoreAt(18, true, 'DJ', 6 * MIN), 17);           // all pre-Final points
+near(estimatedScoreAt(18, true, 'FJ', 0), 18);                 // Final adds the ✓ point
+near(estimatedScoreAt(18, false, 'DJ', 99 * MIN), 18);         // ✗: everything is pre-Final
+near(estimatedScoreAt(18, null, 'J2', 3 * MIN), 9);            // unmarked: full score spread
+near(estimatedScoreAt(0, true, 'J', 3 * MIN), 0);              // never negative
+assert.equal(demoEstimatedGhosts(['Jonny'])[0].name, 'Kirsten');
+assert.equal(demoEstimatedGhosts([])[0].score, 18);
+
 console.log('ghost checks passed');

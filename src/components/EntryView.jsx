@@ -8,10 +8,11 @@ import { orderPlayersFor } from '../viewer.js';
 import {
   loadLive, saveLive, useLiveGame, createLiveGame, fetchOpenLiveGames, fetchLiveScores,
   liveBump, liveAddPlayer, liveRemovePlayer, liveSetOrder, liveResetScores, liveSetDate,
-  claimLiveSubmit, reopenLiveGame, cancelLiveGame, liveStartRound, fetchGhostGames, liveSetFinal,
+  claimLiveSubmit, reopenLiveGame, cancelLiveGame, liveStartRound, fetchGhostGames, liveSetFinal, fetchSavedScores,
 } from '../live.js';
 import {
   ROUND_ORDER, ROUND_LABEL, ROUND_START_LABEL, ROUND_HINT, TIMED, currentRound, ghostScoresAt, fmtClock, demoGhostGames,
+  estimatedScoreAt, demoEstimatedGhosts,
 } from '../ghost.js';
 
 // live_scores rows -> one couch, in card order, with this phone's unsent taps added on.
@@ -74,7 +75,7 @@ function LiveBoard({ players, finals = {}, snapshot, ghosts = [], ghostsAvailabl
   });
   if (showGhosts) for (const g of ghosts) {
     const target = parseFloat(goalScore(g.name, g.players, snapshot));
-    rows.push({ key: `👻${g.key}`, name: g.name, score: g.score, vs: g.score - target, ghost: true, final: g.final });
+    rows.push({ key: `👻${g.key}`, name: g.name, score: g.score, vs: g.score - target, ghost: true, est: g.est, final: g.final });
   }
   for (const r of rows) r.rank = mode === 'hcp' ? r.vs : r.score;
   const ranked = [...rows].sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
@@ -100,9 +101,9 @@ function LiveBoard({ players, finals = {}, snapshot, ghosts = [], ghostsAvailabl
             <div key={r.key} className={`lb-row ${anyScored && place[r.key] === 1 ? 'first' : ''} ${r.ghost ? 'ghost' : ''}`}
               style={{ height: rowH, transform: `translateY(${pos[r.key] * rowH}px)` }}>
               <span className="lb-place">{anyScored ? place[r.key] : '–'}</span>
-              <span className="lb-name">{r.ghost && '👻 '}{r.name}{r.final != null &&
+              <span className="lb-name">{r.ghost && '👻 '}{r.name}{r.est && <span className="lb-est">est.</span>}{r.final != null &&
                 <span className={`lb-fj ${r.final ? 'right' : 'wrong'}`}>{finalMark(r.final)}</span>}</span>
-              <span className="lb-score">{r.score}</span>
+              <span className="lb-score">{r.est ? `~${r.score.toFixed(1)}` : r.score}</span>
               <span className="lb-vs" style={{ color: r.vs >= 0 ? 'var(--green)' : '#f0938e' }}>
                 {r.vs >= 0 ? '+' : '−'}{Math.abs(r.vs).toFixed(1)}<small> vs target</small>
               </span>
@@ -253,7 +254,8 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const clockOffset = useRef(0);  // server clock minus this phone's clock, when known
-  const [ghostGames, setGhostGames] = useState(null); // other games on this date, or null if unavailable
+  const [ghostGames, setGhostGames] = useState(null);
+  const [savedRows, setSavedRows] = useState(null);   // tonight's saved games rows (for estimated ghosts) // other games on this date, or null if unavailable
   const pending = useRef({});     // player -> taps sent but not yet confirmed
   const seq = useRef(0);          // bumps on every write so stale polls get ignored
   const ending = useRef(false);   // the game finished; stop reacting to updates
@@ -349,7 +351,10 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   useEffect(() => {
     if (isEditMode || step !== 'score') return;
     let alive = true;
-    const load = () => fetchGhostGames(date, live?.id).then(g => alive && setGhostGames(g)).catch(() => {});
+    const load = () => {
+      fetchGhostGames(date, live?.id).then(g => alive && setGhostGames(g)).catch(() => {});
+      fetchSavedScores(date).then(rows => alive && setSavedRows(rows)).catch(() => {});
+    };
     load();
     const t = setInterval(load, 5000);
     return () => { alive = false; clearInterval(t); };
@@ -358,6 +363,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const myNames = Object.keys(couches[0]?.players || {});
   const myNamesKey = myNames.join('|');
   const demoGames = useMemo(() => (GHOST_DEMO ? demoGhostGames(myNamesKey.split('|')) : []), [myNamesKey]);
+  const demoEst = useMemo(() => (GHOST_DEMO ? demoEstimatedGhosts(myNamesKey.split('|')) : []), [myNamesKey]);
   const ghostRows = [];
   for (const g of [...(ghostGames || []), ...demoGames]) {
     const scores = ghostScoresAt(g.events, g.starts, round, elapsed, g.players, g.finished);
@@ -365,6 +371,23 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       if (myNames.includes(name)) continue; // already playing in this game
       ghostRows.push({ key: `${g.id}:${name}`, name, score: scores[name], players: g.players,
         final: round === 'FJ' ? g.finals?.[name] : undefined });
+    }
+  }
+  // Estimated ghosts: scores saved for tonight by someone who didn't play live
+  // (e.g. Enter scores). Spread over the round clock; see estimatedScoreAt.
+  {
+    const liveNames = new Set([...myNames, ...ghostRows.map(g => g.name)]);
+    const couchOf = {};
+    for (const row of savedRows || []) (couchOf[row.couch_id] ||= []).push(row.player);
+    const est = [
+      ...(savedRows || []).map(row => ({ name: row.player, score: row.score, final: row.final_correct, players: couchOf[row.couch_id] })),
+      ...demoEst,
+    ];
+    for (const e of est) {
+      if (liveNames.has(e.name)) continue;
+      liveNames.add(e.name);
+      ghostRows.push({ key: `est:${e.name}`, name: e.name, score: estimatedScoreAt(e.score, e.final, round, elapsed),
+        players: e.players, est: true, final: round === 'FJ' ? e.final ?? undefined : undefined });
     }
   }
 

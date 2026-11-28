@@ -241,3 +241,10 @@ export function useLiveGame(id, me, handlers) {
     chRef.current?.send({ type: 'broadcast', event: 'msg', payload: { event, data } });
   return { phones, send };
 }
+
+// Scores already saved for a night (games rows), for estimated ghosts.
+export async function fetchSavedScores(date) {
+  const { data, error } = await supabase.from('games').select('*').eq('date', date);
+  if (error) throw error;
+  return data;
+}

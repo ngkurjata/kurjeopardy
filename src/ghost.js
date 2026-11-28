@@ -58,6 +58,22 @@ export function fmtClock(ms) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+// ── Estimated ghosts: saved scores with no taps (e.g. someone used Enter scores) ──
+// Their pre-Final score is spread evenly over the three timed segments and
+// climbs with the viewer's clock, SEGMENT_MINUTES per segment. Final counts as
+// one point, so a ✓ on Final is held back until the viewer reaches Final.
+export const SEGMENT_MINUTES = 6;
+
+export function estimatedScoreAt(score, finalCorrect, round, elapsedMs) {
+  if (!round) return 0;
+  if (round === 'FJ') return score;
+  const preFinal = finalCorrect === true ? Math.max(0, score - 1) : score;
+  const share = preFinal / 3;
+  const done = ['J', 'J2', 'DJ'].indexOf(round);
+  const frac = Math.min(1, Math.max(0, elapsedMs / (SEGMENT_MINUTES * 60_000)));
+  return share * done + share * frac;
+}
+
 // ── Demo ghosts (?ghostdemo=1): fake timed taps, never saved anywhere ─────────
 function rng(seed) {
   let s = seed;
@@ -65,7 +81,7 @@ function rng(seed) {
 }
 
 export function demoGhostGames(exclude = []) {
-  const pool = ['Jonny', 'Julia', 'Carmen', 'Paul', 'Jackie', 'Naomi'].filter(n => !exclude.includes(n));
+  const pool = ['Julia', 'Carmen', 'Paul', 'Jackie', 'Naomi', 'Stevie'].filter(n => !exclude.includes(n));
   const names = pool.slice(0, 3);
   const rand = rng(42);
   const starts = { J: 0, J2: 1_800_000, DJ: 3_600_000, FJ: 7_200_000 };
@@ -93,4 +109,10 @@ export function demoGhostGames(exclude = []) {
     }
   }
   return [{ id: 'demo', host: 'Demo', players: names, starts, events, finals, demo: true }];
+}
+
+// One estimated demo ghost: an Enter-scores save of 18 with Final right.
+export function demoEstimatedGhosts(exclude = []) {
+  const name = ['Jonny', 'Kirsten', 'Beckett'].find(n => !exclude.includes(n));
+  return name ? [{ name, score: 18, final: true, players: [name] }] : [];
 }
