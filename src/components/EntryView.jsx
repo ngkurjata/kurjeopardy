@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef, Fragment } from 'react';
 import { PLAYER_CITY } from '../model.js';
 import { goalScore, snapshotForDate } from '../targets.js';
 import { loadDraft, saveDraft } from '../draft.js';
-import { insertGame, addPlayer, replaceDay, deleteDay } from '../db.js';
+import { insertGame, addPlayer, replaceDay, deleteDay, partialSupported } from '../db.js';
 import { Avatar, fmtDate, localToday, DateChoice } from './shared.jsx';
 import { orderPlayersFor } from '../viewer.js';
 import {
@@ -21,6 +21,17 @@ function couchFromRows(rows, pending = {}) {
   return { players: Object.fromEntries(sorted.map(r => [r.player, Math.max(0, r.score + (pending[r.player] || 0))])) };
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// "Partial game" checkbox: saved, shown, but left out of ratings and medals.
+function PartialCheck({ checked, onChange, disabled }) {
+  if (!partialSupported) return null; // database doesn't have the column yet
+  return (
+    <label className="partial-check">
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
+      <span>Partial game <small>(glitch / didn’t see the whole show)</small></span>
+    </label>
+  );
+}
 
 // live_scores rows -> { name: true|false } for players marked right/wrong on Final.
 const finalsFromRows = rows => Object.fromEntries(
@@ -103,7 +114,7 @@ function LiveBoard({ players, finals = {}, snapshot, ghosts = [], ghostsAvailabl
               <span className="lb-place">{anyScored ? place[r.key] : '–'}</span>
               <span className="lb-name">{r.ghost && '👻 '}{r.name}{r.est && <span className="lb-est">est.</span>}{r.final != null &&
                 <span className={`lb-fj ${r.final ? 'right' : 'wrong'}`}>{finalMark(r.final)}</span>}</span>
-              <span className="lb-score">{r.est ? `~${r.score.toFixed(1)}` : r.score}</span>
+              <span className="lb-score">{r.est || !Number.isInteger(r.score) ? `~${r.score.toFixed(1)}` : r.score}</span>
               <span className="lb-vs" style={{ color: r.vs >= 0 ? 'var(--green)' : '#f0938e' }}>
                 {r.vs >= 0 ? '+' : '−'}{Math.abs(r.vs).toFixed(1)}<small> vs target</small>
               </span>
@@ -234,7 +245,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const [date, setDate] = useState(editDate || liveRec?.date || draft?.date || localToday());
   const [couches, setCouches] = useState(() =>
     editCouches
-      ? editCouches.map(c => ({ players: Object.fromEntries(c.players.map(p => [p.name, p.score])) }))
+      ? editCouches.map(c => ({ players: Object.fromEntries(c.players.map(p => [p.name, p.score])), partial: !!c.partial }))
       : liveRec?.couches ? liveRec.couches
       : draft ? draft.couches
       : [{ players: me ? { [me]: 0 } : {} }]   // start with the viewer already picked
@@ -290,6 +301,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   }
   // Enter-scores text per player ('' until typed), so an empty box isn't a 0.
   // Final Jeopardy right/wrong per player: { name: true|false } (unmarked = absent).
+  const [partial, setPartial] = useState(false); // new games: saved as a partial game
   const gameSaved = useRef(false); // submitted: stop auto-saving the draft
   const [finals, setFinals] = useState(() => {
     if (editCouches) return Object.fromEntries(editCouches.flatMap(c => c.players)
@@ -309,6 +321,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
 
   function startEntering() {
     gameSaved.current = false;
+    setPartial(false);
     rememberMode('enter');
     setEntry({});
     setFinals({});
@@ -380,7 +393,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     const couchOf = {};
     for (const row of savedRows || []) (couchOf[row.couch_id] ||= []).push(row.player);
     const est = [
-      ...(savedRows || []).map(row => ({ name: row.player, score: row.score, final: row.final_correct, players: couchOf[row.couch_id] })),
+      ...(savedRows || []).filter(row => row.partial !== true).map(row => ({ name: row.player, score: row.score, final: row.final_correct, players: couchOf[row.couch_id] })),
       ...demoEst,
     ];
     for (const e of est) {
@@ -517,6 +530,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   async function startGame() {
     if (live) { setStep('score'); return; }
     gameSaved.current = false;
+    setPartial(false);
     rememberMode('live');
     const names = Object.keys(couches[0].players);
     setStarting(true);
@@ -589,7 +603,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       const names = Object.keys(c.players);
       const [n] = names.splice(from, 1);
       names.splice(to, 0, n);
-      return { players: Object.fromEntries(names.map(x => [x, c.players[x]])) };
+      return { ...c, players: Object.fromEntries(names.map(x => [x, c.players[x]])) };
     }));
   }
 
@@ -632,7 +646,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   }
 
   function resetScores() {
-    setCouches(cs => cs.map(c => ({ players: Object.fromEntries(Object.keys(c.players).map(n => [n, 0])) })));
+    setCouches(cs => cs.map(c => ({ ...c, players: Object.fromEntries(Object.keys(c.players).map(n => [n, 0])) })));
     setConfirmReset(false);
     if (live) { pending.current = {}; liveWrite(() => liveResetScores(live.id)); }
   }
@@ -663,7 +677,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       if (i !== ci) return c;
       const p = { ...c.players };
       if (name in p) delete p[name]; else p[name] = 0;
-      return { players: p };
+      return { ...c, players: p };
     }));
   }
 
@@ -689,7 +703,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       if (i !== ci) return c;
       const p = { ...c.players };
       p[name] = Math.max(0, Math.min(66, (p[name] || 0) + delta));
-      return { players: p };
+      return { ...c, players: p };
     }));
   }
 
@@ -698,7 +712,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     if (live) { submitLive(); return; }
     setSubmitting(true);
     try {
-      await insertGame(date, couches, cityOf, finals);
+      await insertGame(date, couches.map(c => ({ ...c, partial })), cityOf, finals);
       gameSaved.current = true;
       saveDraft(null);
       saveLocalRounds(date, {});
@@ -724,7 +738,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       }
       submittedHere.current = true;
       const rows = await fetchLiveScores(id);
-      const final = [couchFromRows(rows)];
+      const final = [{ ...couchFromRows(rows), partial }];
       try {
         await insertGame(date, final, cityOf, finalsFromRows(rows));
       } catch (e) {
@@ -969,6 +983,10 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                   {couchTotals[ci] > 66 &&
                     <div className="total-chip bad">Over the max! ({couchTotals[ci]} / 66)</div>}
                 </div>}
+              {isEditMode && (
+                <PartialCheck checked={!!couch.partial} disabled={submitting}
+                  onChange={v => setCouches(cs => cs.map((c, i) => (i === ci ? { ...c, partial: v } : c)))} />
+              )}
             </div>
           </div>
         ))}
@@ -1026,6 +1044,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           <button className="big-btn" disabled={anyOver || submitting || !allEntered} onClick={handleSubmitClick}>
             {submitting ? 'Saving…' : allEntered ? 'Submit Scores' : 'Enter every score'}
           </button>
+          <PartialCheck checked={partial} onChange={setPartial} disabled={submitting} />
           <div className="hint">Type 0 for anyone who didn’t get one.</div>
         </>}
         {scoring && <>
@@ -1033,6 +1052,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           Target scores are based on past performance, and adjust as more games are played.
           New players start with a target near the family average.
         </div>
+        {!isEditMode && <PartialCheck checked={partial} onChange={setPartial} disabled={submitting} />}
         <button className="big-btn" disabled={anyOver || anyEmpty || submitting}
           onClick={handleSubmitClick}>
           {submitting ? 'Saving…' : isEditMode ? 'Update Scores' : 'Submit Scores'}

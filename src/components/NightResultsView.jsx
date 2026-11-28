@@ -10,6 +10,19 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
   const handicapped = [...res].sort((a, b) => b.index - a.index);
   const champ = handicapped.find(r => !r.provisional);
   const topScore = straight[0]?.score;
+  // Partial games: listed without a place; no index (they don't count).
+  const partial = useMemo(() => dayResults(date, couches, ratingMap, true).filter(r => r.partial), [date, couches, ratingMap]);
+  const PartialRows = ({ pure }) => partial.map(r => (
+    <div className="lb-row partial" key={'partial:' + r.name}>
+      <div className="rank">–</div>
+      <Avatar name={r.name} />
+      <div className="lb-name">
+        <div className="nm">{r.name} <span className="prov">partial</span></div>
+        <div className="sub">{r.score} pts · partial game, not ranked</div>
+      </div>
+      <div className="lb-score">{pure ? r.score : '—'}</div>
+    </div>
+  ));
   // Final Jeopardy right/wrong, for players someone marked.
   const finals = useMemo(() => {
     const ps = couches.filter(c => c.date === date).flatMap(c => c.players);
@@ -45,6 +58,7 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
               <div className="lb-score" style={{ color: idxColor(r.index) }}>{fmtIdx(r.index)}</div>
             </div>
           ))}
+          <PartialRows />
         </div>
 
         <div className="section-title">Straight up</div>
@@ -60,6 +74,7 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
               <div className="lb-score">{r.score}</div>
             </div>
           ))}
+          <PartialRows pure />
         </div>
 
         {(finals.right.length > 0 || finals.wrong.length > 0) && <>
@@ -70,7 +85,7 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
           </div>
         </>}
 
-        {res.length === 0 && <div className="empty">No scores for this night yet.</div>}
+        {res.length === 0 && partial.length === 0 && <div className="empty">No scores for this night yet.</div>}
 
         <button className="big-btn" onClick={onDone}>See standings</button>
         <div className="hint" style={{ marginBottom: 20 }}>

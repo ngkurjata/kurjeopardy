@@ -1,6 +1,10 @@
 import { supabase } from './supabase.js';
 import { PLAYER_CITY } from './model.js';
 
+// True once loaded games rows turn out to have the 'partial' column, so saves
+// only send it when the database can take it.
+export let partialSupported = false;
+
 export async function fetchGames() {
   // PostgREST caps each response at 1000 rows, so page through the table.
   const PAGE = 1000;
@@ -18,12 +22,15 @@ export async function fetchGames() {
     if (rows.length < PAGE) break;
   }
 
+  if (data.length) partialSupported = 'partial' in data[0];
+
   // Group flat rows by couch_id, preserving insertion order (date+couch_id sorted).
   const couchMap = new Map();
   for (const row of data) {
     if (!couchMap.has(row.couch_id)) {
-      couchMap.set(row.couch_id, { date: row.date, couch_id: row.couch_id, players: [] });
+      couchMap.set(row.couch_id, { date: row.date, couch_id: row.couch_id, players: [], partial: false });
     }
+    if (row.partial === true) couchMap.get(row.couch_id).partial = true;
     couchMap.get(row.couch_id).players.push({ name: row.player, city: row.city, score: row.score, final: row.final_correct ?? null });
   }
 
@@ -88,6 +95,8 @@ function gameRows(date, couches, playerCityFn, finals = {}) {
         score: couch.players[name],
         // Only sent when marked, so unmarked rows don't need the column.
         ...(typeof finals[name] === 'boolean' ? { final_correct: finals[name] } : {}),
+        // Partial game (stream glitch etc.): kept, but left out of ratings and medals.
+        ...(partialSupported ? { partial: !!couch.partial } : {}),
       });
     }
   }

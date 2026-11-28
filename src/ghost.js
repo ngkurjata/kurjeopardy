@@ -42,6 +42,25 @@ export function ghostScoresAt(events, roundStarts, round, elapsedMs, players = [
   const start = roundStarts?.[round] != null ? toMs(roundStarts[round]) : null;
   const reachedFinal = finished || roundStarts?.FJ != null;
   const sorted = [...events].sort((a, b) => toMs(a.at) - toMs(b.at));
+
+  // The ghost skipped the Start tap for this timed segment but played past it:
+  // estimate the segment evenly over SEGMENT_MINUTES instead of freezing.
+  const laterStarted = ROUND_ORDER.slice(ri + 1).some(r => roundStarts?.[r] != null);
+  if (round !== 'FJ' && start == null && (finished || laterStarted)) {
+    const frac = Math.min(1, Math.max(0, elapsedMs / (SEGMENT_MINUTES * 60_000)));
+    for (const name of Object.keys(out)) {
+      const mine = sorted.filter(e => e.player === name);
+      const lastScore = list => (list.length ? list[list.length - 1].score : null);
+      const base = lastScore(mine.filter(e => ROUND_ORDER.indexOf(e.round) < ri)) ?? 0;
+      const seg = mine.filter(e => e.round === round);
+      // Taps logged in this segment, or else an even third of their pre-Final total.
+      const preFinal = lastScore(mine.filter(e => e.round !== 'FJ')) ?? 0;
+      const gain = seg.length ? lastScore(seg) - base : Math.max(0, (preFinal * (ri + 1)) / 3 - base);
+      out[name] = base + gain * frac;
+    }
+    return out;
+  }
+
   for (const e of sorted) {
     const ei = ROUND_ORDER.indexOf(e.round);
     let counts;

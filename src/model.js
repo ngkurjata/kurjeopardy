@@ -77,7 +77,9 @@ export const RATING_WINDOW = 20;
 //
 // The rating averages only the last RATING_WINDOW solo-equivalents; `games` is
 // the player's lifetime count (it drives the provisional flag, not the rating).
-export function buildRatingMap(couches) {
+export function buildRatingMap(allCouches) {
+  // Partial games (glitch / didn't see the whole show) never move anyone's rating.
+  const couches = allCouches.filter(c => !c.partial);
   const dates = [...new Set(couches.map(c => c.date))].sort();
   const acc = {}; // { playerName: { recent: number[], total: number } }
   const ratingMap = {};
@@ -130,10 +132,12 @@ function ratingForPlayer(name, snapshot) {
 //
 // ratingMap must be the map returned by buildRatingMap.
 // ---------------------------------------------------------------------------
-export function dayResults(date, couches, ratingMap) {
+// Partial couches are left out unless includePartial is set; their rows carry
+// partial: true and are for display only (no place, medal or index).
+export function dayResults(date, couches, ratingMap, includePartial = false) {
   const snapshot = ratingMap[date] || {};
   const out = [];
-  for (const c of couches.filter(co => co.date === date)) {
+  for (const c of couches.filter(co => co.date === date && (includePartial || !co.partial))) {
     const n = c.players.length;
     const playerRatings = c.players.map(p => ratingForPlayer(p.name, snapshot));
     for (let i = 0; i < c.players.length; i++) {
@@ -145,7 +149,7 @@ export function dayResults(date, couches, ratingMap) {
       const index = p.score - expected;
       out.push({
         name: p.name, city: p.city, score: p.score, size: n,
-        expected, index, provisional: r.provisional, games: r.games,
+        expected, index, provisional: r.provisional, games: r.games, partial: !!c.partial,
       });
     }
   }

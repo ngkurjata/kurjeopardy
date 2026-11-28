@@ -418,3 +418,7 @@ select.date-in{appearance:none;-webkit-appearance:none;}
 .fj-mark{display:inline-block;width:20px;font-weight:700;}
 .fj-mark.right{color:var(--green);} .fj-mark.wrong{color:#f0938e;}
 .lb .lb-est{margin-left:5px;padding:0 4px;border-radius:4px;border:1px solid rgba(154,161,216,.5);font-size:9px;font-style:normal;letter-spacing:.5px;color:#9aa1d8;vertical-align:1px;}
+.lb-row.partial{opacity:.75;}
+.partial-check{display:flex;align-items:center;gap:8px;margin:12px 4px 0;font-family:'Oswald',sans-serif;font-size:13px;color:#c9cdf0;cursor:pointer;}
+.partial-check input{width:18px;height:18px;accent-color:var(--gold);}
+.partial-check small{color:#8088c8;font-size:11px;}

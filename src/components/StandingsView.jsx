@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { CITY_NAMES } from '../model.js';
+import { CITY_NAMES, dayResults } from '../model.js';
 import { nightRanking, medalTable, nightCounts, MIN_FOR_MEDALS } from '../medals.js';
 import { Avatar, fmtDate, fmtIdx, idxColor, localToday, Ico } from './shared.jsx';
 
@@ -38,6 +38,10 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
 
   const nightRows = useMemo(() => night ? nightRanking(night, couches, ratingMap, scope, mode) : [],
     [night, couches, ratingMap, scope, mode]);
+
+  // Partial games show on the night but never get a place or medal.
+  const partialRows = useMemo(() => night ? dayResults(night, couches, ratingMap, true).filter(r => r.partial) : [],
+    [night, couches, ratingMap]);
 
   const periodDates = useMemo(() => {
     if (period === 'day') return [];
@@ -104,10 +108,21 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
                 <div className="lb-score" style={mode === 'hcp' ? { color: idxColor(r.value) } : undefined}>{fmtVal(r)}</div>
               </div>
             ))}
-            {nightRows.length === 0 && <div className="empty">No scores for this night.</div>}
+            {scope === 'ind' && partialRows.map(r => (
+              <div className="lb-row partial" key={'partial:' + r.name}>
+                <div className="rank">–</div>
+                <Avatar name={r.name} />
+                <div className="lb-name">
+                  <div className="nm">{r.name} <span className="prov">partial</span></div>
+                  <div className="sub">{r.score} pts · partial game, not ranked</div>
+                </div>
+                <div className="lb-score">{mode === 'hcp' ? '—' : r.score}</div>
+              </div>
+            ))}
+            {nightRows.length === 0 && partialRows.length === 0 && <div className="empty">No scores for this night.</div>}
           </div>
           {nightRows.length > 0 && !nightCounted && (
-            <div className="hint">No medals this night. It needs at least {MIN_FOR_MEDALS[scope]} {scope === 'ind' ? 'players' : 'cities'} to count.</div>
+            <div className="hint">{partialRows.length > 0 && scope === 'city' ? `${partialRows.length} partial-game player${partialRows.length > 1 ? 's' : ''} not counted. ` : ''}No medals this night. It needs at least {MIN_FOR_MEDALS[scope]} {scope === 'ind' ? 'players' : 'cities'} to count.</div>
           )}
         </div>
       ) : (
