@@ -58,7 +58,8 @@ export async function fetchOpenLiveGames() {
 
 export async function fetchLiveGame(id) {
   const { data, error } = await supabase.from('live_games')
-    .select('id, date, host, status').eq('id', id).maybeSingle();
+    .select('*').eq('id', id).maybeSingle(); // '*' so a missing round column isn't an error
+
   if (error) throw error;
   return data; // null if it's gone
 }
@@ -103,6 +104,11 @@ export async function liveResetScores(id) {
 
 export async function liveSetDate(id, date) {
   const { error } = await supabase.from('live_games').update({ date }).eq('id', id);
+  if (error) throw error;
+}
+
+export async function liveSetRound(id, round) {
+  const { error } = await supabase.from('live_games').update({ round }).eq('id', id);
   if (error) throw error;
 }
 

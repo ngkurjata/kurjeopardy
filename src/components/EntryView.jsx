@@ -7,7 +7,7 @@ import { Avatar, fmtDate, localToday, DateChoice } from './shared.jsx';
 import { orderPlayersFor } from '../viewer.js';
 import {
   loadLive, saveLive, useLiveGame, createLiveGame, fetchOpenLiveGames, fetchLiveScores,
-  liveBump, liveAddPlayer, liveRemovePlayer, liveSetOrder, liveResetScores, liveSetDate,
+  liveBump, liveAddPlayer, liveRemovePlayer, liveSetOrder, liveResetScores, liveSetDate, liveSetRound,
   claimLiveSubmit, reopenLiveGame, cancelLiveGame,
 } from '../live.js';
 
@@ -17,6 +17,61 @@ function couchFromRows(rows, pending = {}) {
   return { players: Object.fromEntries(sorted.map(r => [r.player, Math.max(0, r.score + (pending[r.player] || 0))])) };
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const ROUNDS = [['J', 'Jeopardy'], ['DJ', 'Double'], ['FJ', 'Final']];
+
+// ── Live leaderboard (pinned above the score cards) ──────────────────────────
+// Rows keep a stable DOM order and slide to their rank with a transform, so
+// rank changes animate. Ties share a place (1, 1, 3).
+function LiveBoard({ players, snapshot }) {
+  const [mode, setMode] = useState(() => {
+    try { return localStorage.getItem('kurjeopardy.boardMode') || 'hcp'; } catch { return 'hcp'; }
+  });
+  function pickMode(m) {
+    setMode(m);
+    try { localStorage.setItem('kurjeopardy.boardMode', m); } catch { /* fine */ }
+  }
+  const names = Object.keys(players);
+  const rows = names.map(n => {
+    const target = parseFloat(goalScore(n, names, snapshot));
+    const score = players[n];
+    return { name: n, score, vs: score - target, key: mode === 'hcp' ? score - target : score };
+  });
+  const ranked = [...rows].sort((a, b) => b.key - a.key || a.name.localeCompare(b.name));
+  const place = {}, pos = {};
+  ranked.forEach((r, i) => {
+    pos[r.name] = i;
+    place[r.name] = i > 0 && Math.abs(r.key - ranked[i - 1].key) < 0.05 ? place[ranked[i - 1].name] : i + 1;
+  });
+  const anyScored = rows.some(r => r.score > 0);
+  const rowH = names.length > 5 ? 26 : 32;
+  return (
+    <div className="lb">
+      <div className="lb-head">
+        <span>Leaderboard</span>
+        <div className="lb-toggle">
+          <button className={mode === 'hcp' ? 'on' : ''} onClick={() => pickMode('hcp')}>vs target</button>
+          <button className={mode === 'pure' ? 'on' : ''} onClick={() => pickMode('pure')}>straight up</button>
+        </div>
+      </div>
+      <div className="lb-scroll" style={{ maxHeight: rowH * 5 + 2 }}>
+        <div className="lb-rows" style={{ height: rowH * names.length }}>
+          {[...rows].sort((a, b) => a.name.localeCompare(b.name)).map(r => (
+            <div key={r.name} className={`lb-row ${anyScored && place[r.name] === 1 ? 'first' : ''}`}
+              style={{ height: rowH, transform: `translateY(${pos[r.name] * rowH}px)` }}>
+              <span className="lb-place">{anyScored ? place[r.name] : '–'}</span>
+              <span className="lb-name">{r.name}</span>
+              <span className="lb-score">{r.score}</span>
+              <span className="lb-vs" style={{ color: r.vs >= 0 ? 'var(--green)' : '#f0938e' }}>
+                {r.vs >= 0 ? '+' : '−'}{Math.abs(r.vs).toFixed(1)}<small> vs target</small>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // ── Add-Player Modal ──────────────────────────────────────────────────────────
 const CITIES = ['DC', 'PG', 'WK'];
@@ -145,11 +200,13 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const [openGames, setOpenGames] = useState([]);
   const [starting, setStarting] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [round, setRound] = useState(null); // 'J' | 'DJ' | 'FJ'; null hides the control (no round column yet)
   const pending = useRef({});     // player -> taps sent but not yet confirmed
   const seq = useRef(0);          // bumps on every write so stale polls get ignored
   const ending = useRef(false);   // the game finished; stop reacting to updates
   const submittedHere = useRef(false);
   const submittedBy = useRef('');
+  const roundWrite = useRef(0);   // round change in flight: don't let a stale read flip it back
 
   // If the viewer picks their name while this screen is open, pre-select them
   // on an untouched first couch.
@@ -192,6 +249,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     saveLive(null);
     setLive(null);
     setLiveHost('');
+    setRound(null);
     setConfirmEnd(false);
     pending.current = {};
   }
@@ -234,6 +292,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
       if (ending.current) return;
       if (!game || game.status !== 'open') { handleEnded(game || { status: 'cancelled' }); return; }
       setLiveHost(game.host);
+      if (!roundWrite.current) setRound(game.round || null);
       if (game.date && game.date !== date) setDate(game.date);
       if (dragRef.current || startSeq !== seq.current) return; // a write of ours raced this read
       setCouches([couchFromRows(rows, pending.current)]);
@@ -375,6 +434,14 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     setCouches(cs => cs.map(c => ({ players: Object.fromEntries(Object.keys(c.players).map(n => [n, 0])) })));
     setConfirmReset(false);
     if (live) { pending.current = {}; liveWrite(() => liveResetScores(live.id)); }
+  }
+
+  // Which round the game is in; every tap is logged against it.
+  async function changeRound(k) {
+    setRound(k);
+    roundWrite.current++;
+    try { await liveWrite(() => liveSetRound(live.id, k)); }
+    finally { roundWrite.current--; }
   }
 
   function changeDate(d) {
@@ -553,6 +620,16 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
             </div>
             <span className="gh-change" onClick={() => setStep('pick')}>← Players</span>
           </div>
+        )}
+        {!isEditMode && step === 'score' && live && round && (
+          <div className="round-seg" role="group" aria-label="Round">
+            {ROUNDS.map(([k, label]) => (
+              <button key={k} className={round === k ? 'on' : ''} onClick={() => changeRound(k)}>{label}</button>
+            ))}
+          </div>
+        )}
+        {!isEditMode && step === 'score' && Object.keys(couches[0]?.players || {}).length > 0 && (
+          <LiveBoard players={couches[0].players} snapshot={snapshot} />
         )}
         {(isEditMode || picking) && <>
         <div className="field-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
