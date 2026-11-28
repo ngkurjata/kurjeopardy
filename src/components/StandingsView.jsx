@@ -100,9 +100,9 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
                 onClick={() => onEdit(night)}>{Ico.pencil} Edit this night</button>
             </div>
           )}
-          <div className="card" style={{ padding: '4px 2px' }}>
+          <div className="card fj-table" style={{ padding: '4px 2px' }}>
             {(nightRows.length > 0 || partialRows.length > 0) && (
-              <div className="lb-row lb-colhead"><div className="lb-name" /><div className="fj-col">Final</div><div className="lb-score" /></div>
+              <div className="lb-row lb-colhead"><div className="rank" /><div className="avatar-sp" /><div className="lb-name" /><div className="fj-col">Final</div><div className="lb-score" /></div>
             )}
             {nightRows.map(r => (
               <div className="lb-row" key={r.key}>
@@ -146,7 +146,7 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
           <div className="card medal-table">
             <div className="mt-row mt-head">
               <div className="mt-name">{scope === 'ind' ? 'Player' : 'City'}</div>
-              <div className="mt-fj">Final ✓</div>
+              <div className="mt-fj">Final ✓</div><div />
               <div>🥇</div><div>🥈</div><div>🥉</div><div className="mt-pts">Pts</div>
             </div>
             {table.map((r, i) => (
@@ -156,7 +156,7 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
                   <Badge scope={scope} k={r.key} />
                   <span className="mt-nm">{nameOf(r.key)}<span className="mt-nights">{r.nights} night{r.nights === 1 ? '' : 's'}</span></span>
                 </div>
-                <div className="mt-fj">{fjCounts[r.key] || 0}</div>
+                <div className="mt-fj">{fjCounts[r.key] || 0}</div><div />
                 <div className={r.gold ? 'mt-g' : 'mt-0'}>{r.gold}</div>
                 <div className={r.silver ? 'mt-s' : 'mt-0'}>{r.silver}</div>
                 <div className={r.bronze ? 'mt-b' : 'mt-0'}>{r.bronze}</div>

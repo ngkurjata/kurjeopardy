@@ -434,3 +434,15 @@ select.date-in{appearance:none;-webkit-appearance:none;}
 .mt-head > .mt-fj{font-size:9.5px;letter-spacing:.5px;color:var(--gold-soft);line-height:1.1;}
 .lb-row .fj-col + .lb-score{min-width:52px;text-align:right;}
 .pp .ico{width:13px;height:13px;flex-shrink:0;}
+
+/* Final column sits right after the name, with a divider before the scores */
+.fj-table .lb-row{gap:10px;}
+.fj-table .lb-name{flex:0 1 112px;min-width:0;}
+.fj-table .lb-name .nm,.fj-table .lb-name .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fj-table .fj-col{width:34px;padding-right:8px;border-right:1px solid rgba(212,160,23,.25);}
+.fj-table .fj-col + .lb-score{margin-left:auto;}
+.mt-row{grid-template-columns:minmax(0,118px) 40px minmax(6px,1fr) 28px 28px 28px 36px !important;}
+.mt-row > .mt-fj{border-right:1px solid rgba(212,160,23,.25);}
+.mt-nm{min-width:0;overflow:hidden;}
+.mt-nm,.mt-nights{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.lb-colhead .avatar-sp{width:38px;flex-shrink:0;}
