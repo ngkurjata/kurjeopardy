@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { CITY_NAMES, dayResults } from '../model.js';
-import { nightRanking, medalTable, nightCounts, MIN_FOR_MEDALS } from '../medals.js';
+import { nightRanking, medalTable, nightCounts, finalCounts, MIN_FOR_MEDALS } from '../medals.js';
 import { Avatar, fmtDate, fmtIdx, idxColor, localToday, Ico } from './shared.jsx';
 
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' };
@@ -55,6 +55,13 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
   const table = useMemo(() => period === 'day' ? [] : medalTable(periodDates, couches, ratingMap, scope, mode),
     [period, periodDates, couches, ratingMap, scope, mode]);
 
+  const fjCounts = useMemo(() => period === 'day' ? {} : finalCounts(periodDates, couches, scope),
+    [period, periodDates, couches, scope]);
+  // Today's Final column: ✓ / ✗ for a player, right/marked for a city.
+  const fjCell = r => scope === 'ind'
+    ? (r.final === true ? <span className="fj-yes">✓</span> : r.final === false ? <span className="fj-no">✗</span> : <span className="fj-none">·</span>)
+    : (r.fjMarked ? `${r.fjRight}/${r.fjMarked}` : <span className="fj-none">·</span>);
+
   const nameOf = k => scope === 'ind' ? k : (CITY_NAMES[k] || k);
   const fmtVal = r => mode === 'hcp' ? fmtIdx(r.value)
     : scope === 'ind' ? String(r.value) : r.value.toFixed(1);
@@ -94,6 +101,9 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
             </div>
           )}
           <div className="card" style={{ padding: '4px 2px' }}>
+            {(nightRows.length > 0 || partialRows.length > 0) && (
+              <div className="lb-row lb-colhead"><div className="lb-name" /><div className="fj-col">Final</div><div className="lb-score" /></div>
+            )}
             {nightRows.map(r => (
               <div className="lb-row" key={r.key}>
                 <div className={`rank r${r.place}`}>{(nightCounted && MEDALS[r.place]) || r.place}</div>
@@ -105,6 +115,7 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
                       : mode === 'hcp' ? `${r.score} vs target ${r.expected.toFixed(1)}` : (CITY_NAMES[r.city] || r.city)}
                   </div>
                 </div>
+                <div className="fj-col">{fjCell(r)}</div>
                 <div className="lb-score" style={mode === 'hcp' ? { color: idxColor(r.value) } : undefined}>{fmtVal(r)}</div>
               </div>
             ))}
@@ -116,6 +127,7 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
                   <div className="nm">{r.name} <span className="prov">partial</span></div>
                   <div className="sub">{r.score} pts · partial game, not ranked</div>
                 </div>
+                <div className="fj-col">{fjCell(r)}</div>
                 <div className="lb-score">{mode === 'hcp' ? '—' : r.score}</div>
               </div>
             ))}
@@ -134,6 +146,7 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
           <div className="card medal-table">
             <div className="mt-row mt-head">
               <div className="mt-name">{scope === 'ind' ? 'Player' : 'City'}</div>
+              <div className="mt-fj">Final ✓</div>
               <div>🥇</div><div>🥈</div><div>🥉</div><div className="mt-pts">Pts</div>
             </div>
             {table.map((r, i) => (
@@ -143,6 +156,7 @@ export default function StandingsView({ couches, ratingMap, lastDate, onEdit, me
                   <Badge scope={scope} k={r.key} />
                   <span className="mt-nm">{nameOf(r.key)}<span className="mt-nights">{r.nights} night{r.nights === 1 ? '' : 's'}</span></span>
                 </div>
+                <div className="mt-fj">{fjCounts[r.key] || 0}</div>
                 <div className={r.gold ? 'mt-g' : 'mt-0'}>{r.gold}</div>
                 <div className={r.silver ? 'mt-s' : 'mt-0'}>{r.silver}</div>
                 <div className={r.bronze ? 'mt-b' : 'mt-0'}>{r.bronze}</div>

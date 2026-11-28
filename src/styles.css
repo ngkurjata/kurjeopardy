@@ -422,3 +422,15 @@ select.date-in{appearance:none;-webkit-appearance:none;}
 .partial-check{display:flex;align-items:center;gap:8px;margin:12px 4px 0;font-family:'Oswald',sans-serif;font-size:13px;color:#c9cdf0;cursor:pointer;}
 .partial-check input{width:18px;height:18px;accent-color:var(--gold);}
 .partial-check small{color:#8088c8;font-size:11px;}
+
+/* Final Jeopardy column in Standings */
+.fj-col{width:38px;flex-shrink:0;text-align:center;font-family:'Oswald',sans-serif;font-weight:600;font-size:15px;color:#c9cdf0;}
+.fj-yes{color:var(--green);font-weight:700;} .fj-no{color:#f0938e;font-weight:700;} .fj-none{color:#3d4488;}
+.lb-row.lb-colhead{padding-top:4px;padding-bottom:4px;}
+.lb-row.lb-colhead .fj-col{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--gold-soft);}
+.lb-row.lb-colhead .lb-score{min-width:46px;}
+.mt-row{grid-template-columns:1fr 40px 30px 30px 30px 38px !important;}
+.mt-row > .mt-fj{font-size:15px;color:#c9cdf0;}
+.mt-head > .mt-fj{font-size:9.5px;letter-spacing:.5px;color:var(--gold-soft);line-height:1.1;}
+.lb-row .fj-col + .lb-score{min-width:52px;text-align:right;}
+.pp .ico{width:13px;height:13px;flex-shrink:0;}

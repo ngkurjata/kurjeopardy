@@ -150,6 +150,7 @@ export function dayResults(date, couches, ratingMap, includePartial = false) {
       out.push({
         name: p.name, city: p.city, score: p.score, size: n,
         expected, index, provisional: r.provisional, games: r.games, partial: !!c.partial,
+        final: typeof p.final === 'boolean' ? p.final : null, // Final Jeopardy right/wrong, if marked
       });
     }
   }

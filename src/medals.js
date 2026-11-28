@@ -18,16 +18,19 @@ export function nightRanking(date, couches, ratingMap, scope, mode) {
   if (scope === 'ind') {
     rows = res.map(r => ({
       key: r.name, city: r.city, value: mode === 'pure' ? r.score : r.index,
-      score: r.score, expected: r.expected, provisional: r.provisional,
+      score: r.score, expected: r.expected, provisional: r.provisional, final: r.final,
     }));
   } else {
     const by = {};
     for (const r of res) {
-      const b = (by[r.city] = by[r.city] || { sum: 0, n: 0 });
+      const b = (by[r.city] = by[r.city] || { sum: 0, n: 0, fjRight: 0, fjMarked: 0 });
       b.sum += mode === 'pure' ? r.score : r.index;
       b.n++;
+      if (r.final != null) { b.fjMarked++; if (r.final) b.fjRight++; }
     }
-    rows = Object.entries(by).map(([city, b]) => ({ key: city, value: b.sum / b.n, players: b.n }));
+    rows = Object.entries(by).map(([city, b]) => ({
+      key: city, value: b.sum / b.n, players: b.n, fjRight: b.fjRight, fjMarked: b.fjMarked,
+    }));
   }
   rows.sort((a, b) => b.value - a.value);
   // Competition ranking: equal values share a place.
@@ -35,6 +38,22 @@ export function nightRanking(date, couches, ratingMap, scope, mode) {
     r.place = i > 0 && Math.abs(r.value - rows[i - 1].value) < 1e-9 ? rows[i - 1].place : i + 1;
   });
   return rows;
+}
+
+// Correct Final Jeopardy answers over a set of dates: { key: count }, keyed by
+// player or city. Counts every night (not just nights that earned medals);
+// partial games are left out.
+export function finalCounts(dates, couches, scope) {
+  const want = new Set(dates);
+  const out = {};
+  for (const c of couches) {
+    if (!want.has(c.date) || c.partial) continue;
+    for (const p of c.players) {
+      const k = scope === 'ind' ? p.name : p.city;
+      out[k] = (out[k] || 0) + (p.final === true ? 1 : 0);
+    }
+  }
+  return out;
 }
 
 // Medal table over a set of dates: [{ key, gold, silver, bronze, points, nights }]
