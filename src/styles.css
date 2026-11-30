@@ -468,3 +468,35 @@ select.date-in{appearance:none;-webkit-appearance:none;}
   color:#8d94d0;font-size:14px;cursor:pointer;align-self:flex-start;}
 .sp-card .play-btns{margin-top:10px;}
 .sp-card .play-btns button{height:52px;}
+
+/* Daily Results: four winner boxes + one list with both numbers */
+.wb-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 14px;}
+.wb{padding:10px 10px 9px;border-radius:12px;border:1px solid var(--line);text-align:center;min-width:0;
+  background:linear-gradient(160deg,var(--panel-lit),var(--jeop-deep));}
+.wb-title{font-family:'Oswald',sans-serif;font-weight:600;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--gold-soft);}
+.wb-who{font-family:'Oswald',sans-serif;font-weight:700;font-size:17px;color:#fff;margin-top:4px;line-height:1.15;overflow-wrap:anywhere;}
+.wb-none{color:#5b63a8;}
+.wb-sub{font-size:10.5px;color:#8088c8;margin-top:1px;}
+.wb-val{font-family:'Anton',sans-serif;font-size:22px;color:var(--gold-bright);margin-top:3px;line-height:1.1;}
+.wb-note{font-size:10px;color:#8088c8;margin-top:3px;line-height:1.3;}
+.res-sort{display:flex;align-items:center;gap:10px;margin:0 2px 8px;font-family:'Oswald',sans-serif;font-size:11px;
+  font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--gold-soft);}
+.res-sort .seg{flex:1;margin:0;}
+.res-list{padding:2px 0;}
+.res-row{display:flex;align-items:center;gap:9px;padding:9px 12px;border-bottom:1px solid rgba(212,160,23,.12);}
+.res-row:last-child{border-bottom:none;}
+.res-row.partial{opacity:.7;}
+.res-head{padding-top:6px;padding-bottom:4px;}
+.res-head .res-num{font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#6c74b8;}
+.res-head .res-num.on{color:var(--gold-soft);}
+.res-head .res-place{width:20px;} .res-head .res-name{margin-left:39px;}
+.res-place{width:20px;flex-shrink:0;text-align:center;font-family:'Anton',sans-serif;font-size:17px;color:#5b63a8;}
+.res-place.r1{color:var(--gold-bright);} .res-place.r2{color:#cdd2f0;} .res-place.r3{color:#c8915a;}
+.res-name{flex:1;min-width:0;}
+.res-name .nm{font-family:'Oswald',sans-serif;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.res-name .nm .prov{margin-left:5px;}
+.res-name .sub{font-size:10.5px;color:#8088c8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.res-num{width:46px;flex-shrink:0;text-align:right;font-family:'Oswald',sans-serif;font-size:15px;font-weight:500;color:#c9cdf0;}
+.res-num.on{font-family:'Anton',sans-serif;font-size:20px;}
+.res-num.score.on{color:var(--gold-bright);}
+.res-head .res-num.on{font-family:'Oswald',sans-serif;font-size:10px;font-weight:600;}

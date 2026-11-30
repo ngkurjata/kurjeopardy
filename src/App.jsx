@@ -75,14 +75,17 @@ export default function App() {
     setToast(`Updated ${n} score${n > 1 ? 's' : ''} for ${fmtDate(date)} ✓`);
     setTimeout(() => setToast(''), 2600);
     setEditTarget(null);
-    setTab('board');
+    // Go back to where Edit was tapped (Results or Standings), on that night.
+    setResultsDate(date);
+    setTab(t => (t === 'results' ? 'results' : 'board'));
   }
 
   function handleEditDeleted(date) {
     setToast(`Deleted ${fmtDate(date)} ✓`);
     setTimeout(() => setToast(''), 2600);
     setEditTarget(null);
-    setTab('board');
+    setResultsDate(null);
+    setTab(t => (t === 'results' ? 'results' : 'board'));
   }
 
   if (!couches) {
@@ -144,7 +147,7 @@ export default function App() {
       {tab === 'results' && (resultsDate || lastDate) && (() => {
         const d = resultsDate || lastDate;
         return <NightResultsView date={d} couches={couches} ratingMap={ratingMap}
-          onDate={setResultsDate}
+          onDate={setResultsDate} onEdit={handleEdit}
           onRuling={() => startRuling(d)} onDone={() => { setBoardNight(d); setTab('board'); }} />;
       })()}
       {tab === 'results' && !(resultsDate || lastDate) && <div className="scroll"><div className="empty">No games yet.</div></div>}
