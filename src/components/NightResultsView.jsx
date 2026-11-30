@@ -91,7 +91,7 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
         )}
 
         {res.length > 0 && <>
-          <div className="wb-head">Handicapped Winners</div>
+          <div className="wb-head">Winners by Handicap</div>
           <div className="wb-grid">
             <WinnerBox title="Player" names={hcpPlayers.map(r => r.name)}
               value={hcpBest == null ? '' : fmtIdx(hcpBest)}
