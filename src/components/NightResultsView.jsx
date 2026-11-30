@@ -1,10 +1,14 @@
 import { useMemo } from 'react';
+import { FEATURES } from '../features.js';
 import { dayResults, CITY_NAMES } from '../model.js';
-import { Avatar, fmtDate, fmtIdx, idxColor } from './shared.jsx';
+import { Avatar, fmtDate, fmtIdx, idxColor, localToday } from './shared.jsx';
 
 // One night's results, straight up (raw score) and handicapped (vs target).
 // Shown after submitting scores.
-export default function NightResultsView({ date, couches, ratingMap, onRuling, onDone }) {
+// With onDate, a ‹ › navigator steps through every game night (the Results tab).
+export default function NightResultsView({ date, couches, ratingMap, onRuling, onDone, onDate = null }) {
+  const allDates = useMemo(() => [...new Set(couches.map(c => c.date))].sort(), [couches]);
+  const di = allDates.indexOf(date);
   const res = useMemo(() => dayResults(date, couches, ratingMap), [date, couches, ratingMap]);
   const straight = [...res].sort((a, b) => b.score - a.score);
   const handicapped = [...res].sort((a, b) => b.index - a.index);
@@ -19,8 +23,8 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
       <div className="rank">–</div>
       <Avatar name={r.name} />
       <div className="lb-name">
-        <div className="nm">{r.name} <span className="prov">partial</span></div>
-        <div className="sub">{r.score} pts · partial game, not ranked</div>
+        <div className="nm">{r.name} {FEATURES.partialGame && <span className="prov">partial</span>}</div>
+        <div className="sub">{r.score} pts · {FEATURES.partialGame ? 'partial game, ' : ''}not ranked</div>
       </div>
       <div className="lb-score">{pure ? r.score : '—'}</div>
     </div>
@@ -34,7 +38,19 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
   return (
     <div className="scroll fade">
       <div className="pad">
-        <div className="lfg-title">{fmtDate(date).replace(/, \d{4}$/, '')}<span>Game night results</span></div>
+        {onDate ? (
+          <div className="night-nav">
+            <button className="nn-arrow" aria-label="Previous night" disabled={di <= 0} onClick={() => onDate(allDates[di - 1])}>‹</button>
+            <div className="nn-mid">
+              <div className="nn-date">{date === localToday() ? 'Tonight' : fmtDate(date)}</div>
+              <div className="nn-sub">Daily results</div>
+            </div>
+            <button className="nn-arrow" aria-label="Next night" disabled={di < 0 || di >= allDates.length - 1}
+              onClick={() => onDate(allDates[di + 1])}>›</button>
+          </div>
+        ) : (
+          <div className="lfg-title">{fmtDate(date).replace(/, \d{4}$/, '')}<span>Game night results</span></div>
+        )}
 
         {champ && (
           <div className="champ">
@@ -84,7 +100,7 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
           <PartialRows pure />
         </div>
 
-        {(finals.right.length > 0 || finals.wrong.length > 0) && <>
+        {FEATURES.finalJeopardy && (finals.right.length > 0 || finals.wrong.length > 0) && <>
           <div className="section-title">Final Jeopardy</div>
           <div className="card fj-results">
             {finals.right.length > 0 && <div><span className="fj-mark right">✓</span> {finals.right.join(', ')}</div>}

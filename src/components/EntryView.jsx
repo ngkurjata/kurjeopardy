@@ -5,6 +5,7 @@ import { loadDraft, saveDraft } from '../draft.js';
 import { insertGame, addPlayer, replaceDay, deleteDay, partialSupported } from '../db.js';
 import { Avatar, fmtDate, localToday, DateChoice } from './shared.jsx';
 import { orderPlayersFor } from '../viewer.js';
+import { FEATURES } from '../features.js';
 import {
   loadLive, saveLive, useLiveGame, createLiveGame, fetchOpenLiveGames, fetchLiveScores,
   liveBump, liveAddPlayer, liveRemovePlayer, liveSetOrder, liveResetScores, liveSetDate,
@@ -24,6 +25,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // "Partial game" checkbox: saved, shown, but left out of ratings and medals.
 function PartialCheck({ checked, onChange, disabled }) {
+  if (!FEATURES.partialGame) return null;
   if (!partialSupported) return null; // database doesn't have the column yet
   return (
     <label className="partial-check">
@@ -40,6 +42,7 @@ const finalMark = v => (v === true ? ' ✓' : v === false ? ' ✗' : '');
 
 // Final Jeopardy right/wrong: tap ✓ or ✗; tap the lit one again to clear.
 function FinalToggle({ value, onChange, disabled }) {
+  if (!FEATURES.finalJeopardy) return null;
   return (
     <div className="fj-toggle" role="group" aria-label="Final Jeopardy">
       <span className="fj-label">Final</span>
@@ -62,7 +65,9 @@ function loadLocalRounds(date) {
 function saveLocalRounds(date, starts) {
   try { localStorage.setItem(ROUNDS_KEY, JSON.stringify({ date, starts })); } catch { /* fine */ }
 }
-const GHOST_DEMO = typeof location !== 'undefined' && new URLSearchParams(location.search).has('ghostdemo');
+// Simple Play: tap names, keep score right there, one Submit (no live game).
+const SIMPLE = !FEATURES.liveGame;
+const GHOST_DEMO = FEATURES.liveGame && typeof location !== 'undefined' && new URLSearchParams(location.search).has('ghostdemo');
 
 function usePref(key, initial) {
   const [v, setV] = useState(() => {
@@ -243,7 +248,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   editDate = null, editCouches = null, onCancel = null, onDeleted = null, onRemoteSubmitted = null }) {
   const isEditMode = !!editDate;
   // Resume a shared live game this phone is in, or else an in-progress game saved on this phone.
-  const [liveRec] = useState(() => (editDate ? null : loadLive()));
+  const [liveRec] = useState(() => (editDate || SIMPLE ? null : loadLive()));
   const [draft] = useState(() => (editDate || liveRec ? null : loadDraft()));
   const [date, setDate] = useState(editDate || liveRec?.date || draft?.date || localToday());
   const [couches, setCouches] = useState(() =>
@@ -290,7 +295,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   // New games are two steps: pick who's playing, then keep score (live or at the end).
   // 'pick' → 'score' (play live) or 'enter' (type final scores).
-  const [step, setStep] = useState(() => (liveRec ? 'score' : draft ? (draft.mode === 'enter' ? 'enter' : 'score') : 'pick'));
+  const [step, setStep] = useState(() => (SIMPLE ? 'pick' : liveRec ? 'score' : draft ? (draft.mode === 'enter' ? 'enter' : 'score') : 'pick'));
   const picking = !isEditMode && step === 'pick';
   const scoring = isEditMode || step === 'score';
   const entering = !isEditMode && step === 'enter';
@@ -426,7 +431,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
 
   // Games other phones have going, offered on the pick screen.
   useEffect(() => {
-    if (isEditMode || live || step !== 'pick') return;
+    if (SIMPLE || isEditMode || live || step !== 'pick') return;
     let alive = true;
     const load = () => fetchOpenLiveGames().then(g => alive && setOpenGames(g)).catch(() => {});
     load();
@@ -670,6 +675,13 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const cityOf = name =>
     PLAYER_CITY[name] || players.find(p => p.name === name)?.city || 'DC';
 
+  // Simple Play: un-pick a player, checking first if they already have points.
+  function removePicked(ci, name) {
+    const v = couches[ci].players[name] || 0;
+    if (v > 0 && !window.confirm(`Remove ${name}? Their ${v} point${v > 1 ? 's' : ''} will be cleared.`)) return;
+    togglePlayer(ci, name);
+  }
+
   function togglePlayer(ci, name) {
     if (live) {
       const names = Object.keys(couches[ci].players);
@@ -822,7 +834,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
             <div className="pp-divider">Or start a new game</div>
           </div>
         )}
-        {picking && <div className="lfg-title">LFG! <span>Who’s playing?</span></div>}
+        {!SIMPLE && picking && <div className="lfg-title">LFG! <span>Who’s playing?</span></div>}
         {entering && (
           <div className="game-head">
             <div>
@@ -887,7 +899,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           <div key={ci}>
             {(isEditMode || picking) && <>
             <div className="field-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{isEditMode ? `Couch ${ci + 1} — Who Played This Screen?` : 'Players'}</span>
+              <span>{isEditMode ? `Couch ${ci + 1} — Who Played This Screen?` : SIMPLE ? 'Who’s Playing' : 'Players'}</span>
               {couches.length > 1 &&
                 <span style={{ color: 'var(--red)', cursor: 'pointer' }}
                   onClick={() => setCouches(cs => cs.filter((_, i) => i !== ci))}>remove</span>}
@@ -896,11 +908,47 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
             <div className={isEditMode ? 'couch-box' : ''}>
               {(isEditMode || picking) && <>
               <div className={`player-pick ${isEditMode ? '' : 'list'}`}>
+                {/* Simple Play: picked players first, as score cards, in the order they were tapped. */}
+                {SIMPLE && !isEditMode && Object.keys(couch.players).map(name => {
+                    const names = Object.keys(couch.players);
+                    const v = couch.players[name];
+                    const target = parseFloat(goalScore(name, names, snapshot));
+                    const vs = v - target;
+                    const leading = couchLeaders[ci].includes(name);
+                    return (
+                      <div className={`sp-card ${leading ? 'leading' : ''}`} key={name}>
+                        <div className="sp-top">
+                          <Avatar name={name} size={34} />
+                          <div className="sp-info">
+                            <div className="sp-name">{name}{leading && ' 👑'}</div>
+                            <div className="vs-line">
+                              Target {target.toFixed(1)}
+                              {couchTotals[ci] > 0 && <> · <span style={{ color: vs >= 0 ? 'var(--green)' : '#f0938e' }}>
+                                {vs >= 0 ? '+' : '−'}{Math.abs(vs).toFixed(1)}</span></>}
+                            </div>
+                          </div>
+                          <div className="play-score">{v}</div>
+                          <button className="sp-remove" aria-label={`Remove ${name}`} disabled={submitting}
+                            onClick={() => removePicked(ci, name)}>✕</button>
+                        </div>
+                        <div className="play-btns">
+                          <button className="play-minus" onClick={() => setScore(ci, name, -1)}
+                            disabled={submitting || v === 0} aria-label={`${name} minus one`}>−</button>
+                          <button className="play-plus" onClick={() => setScore(ci, name, 1)}
+                            disabled={submitting} aria-label={`${name} plus one`}>+</button>
+                        </div>
+                      </div>
+                    );
+                })}
+                {SIMPLE && !isEditMode && Object.keys(couch.players).length > 0 &&
+                  <div className="pp-divider">Tap to add</div>}
                 {orderedPlayers.map(({ name, regular }, i) => {
                   const sel = name in couch.players;
                   const takenElsewhere = usedPlayers.has(name) && !sel;
                   // Start "everyone else" on its own row after the viewer's group.
-                  const firstOfRest = !regular && i > 0 && orderedPlayers[i - 1].regular;
+                  const firstOfRest = !regular && i > 0 && orderedPlayers[i - 1].regular &&
+                    (!SIMPLE || isEditMode || orderedPlayers.slice(0, i).some(p => !(p.name in couch.players)));
+                  if (SIMPLE && !isEditMode && sel) return null; // shown as a score card above
                   return (
                     <Fragment key={name}>
                     {firstOfRest && <div className="pp-divider">Anyone else?</div>}
@@ -920,7 +968,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                   onClick={() => setShowAddPlayer(true)}
                 >+ Add Player</button>
               </div>
-              {ci === 0 && onChangeMe && (
+              {ci === 0 && onChangeMe && !(SIMPLE && !isEditMode) && (
                 <div className="hint" style={{ marginTop: 8 }}>
                   {me ? <>Sorted for {me} · </> : null}
                   <span style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={onChangeMe}>
@@ -1001,12 +1049,18 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
             + Add Another Couch
           </button>
         )}
-        {picking && (live || anyEmpty || starting) && (
+        {SIMPLE && picking && <>
+          {couchTotals[0] > 66 && <div className="total-chip bad">Over the max! ({couchTotals[0]} / 66)</div>}
+          <button className="big-btn start-sticky" disabled={anyEmpty || anyOver || submitting} onClick={handleSubmitClick}>
+            {submitting ? 'Saving…' : anyEmpty ? 'Tap who’s playing' : `Submit scores · ${myNames.length} player${myNames.length > 1 ? 's' : ''}`}
+          </button>
+        </>}
+        {!SIMPLE && picking && (live || anyEmpty || starting) && (
           <button className="big-btn start-sticky" disabled={anyEmpty || starting} onClick={startGame}>
             {starting ? 'Starting…' : anyEmpty ? 'Pick who’s playing' : 'Back to scores'}
           </button>
         )}
-        {picking && !live && !anyEmpty && !starting && (
+        {!SIMPLE && picking && !live && !anyEmpty && !starting && (
           <div className="start-choice start-sticky">
             <button className={`big-btn ${playMode === 'live' ? '' : 'alt'}`} onClick={startGame}>
               ▶ Play live<span>Tap scores as you watch</span>

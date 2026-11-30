@@ -141,8 +141,13 @@ export default function App() {
       {tab === 'rulings' && <RulingsView key={rulingDate || 'rulings'} me={me} onChangeMe={() => setAskWho(true)}
         couches={couches} reload={reload} startAskDate={rulingDate}
         onAskDone={rulingDate ? () => showResults(rulingDate) : null} />}
-      {tab === 'results' && resultsDate && <NightResultsView date={resultsDate} couches={couches} ratingMap={ratingMap}
-        onRuling={() => startRuling(resultsDate)} onDone={() => { setBoardNight(resultsDate); setTab('board'); }} />}
+      {tab === 'results' && (resultsDate || lastDate) && (() => {
+        const d = resultsDate || lastDate;
+        return <NightResultsView date={d} couches={couches} ratingMap={ratingMap}
+          onDate={setResultsDate}
+          onRuling={() => startRuling(d)} onDone={() => { setBoardNight(d); setTab('board'); }} />;
+      })()}
+      {tab === 'results' && !(resultsDate || lastDate) && <div className="scroll"><div className="empty">No games yet.</div></div>}
 
       {askRulings && (
         <div className="modal-back">
@@ -151,10 +156,10 @@ export default function App() {
             <div className="modal-title" style={{ marginTop: 6 }}>Need any rulings?</div>
             <div className="modal-text">Anyone say something close that should count?</div>
             <div style={{ display: 'flex', gap: 10 }}>
-              <button className="pp" style={{ flex: 1, padding: '12px 0' }}
-                onClick={() => { const d = askRulings; setAskRulings(null); showResults(d); }}>No, show results</button>
-              <button className="big-btn" style={{ flex: 1, marginTop: 0, padding: '12px 0', fontSize: 14 }}
+              <button className="pp" style={{ flex: 1, padding: '12px 0', fontSize: 15 }}
                 onClick={() => { const d = askRulings; setAskRulings(null); startRuling(d); }}>Yes</button>
+              <button className="big-btn" style={{ flex: 1, marginTop: 0, padding: '12px 0', fontSize: 15 }}
+                onClick={() => { const d = askRulings; setAskRulings(null); showResults(d); }}>No</button>
             </div>
           </div>
         </div>
@@ -166,6 +171,8 @@ export default function App() {
       <nav>
         <button className={tab === 'entry' ? 'on' : ''} onClick={() => setTab('entry')}>
           {Ico.plus}<span>Play</span></button>
+        <button className={tab === 'results' ? 'on' : ''} onClick={() => { setResultsDate(null); setRulingDate(null); setTab('results'); }}>
+          {Ico.chart}<span>Results</span></button>
         <button className={tab === 'board' ? 'on' : ''} onClick={() => { setBoardNight(null); setTab('board'); }}>
           {Ico.trophy}<span>Standings</span></button>
         <button className={tab === 'rulings' ? 'on' : ''} onClick={() => setTab('rulings')}>

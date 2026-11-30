@@ -455,3 +455,16 @@ select.date-in{appearance:none;-webkit-appearance:none;}
 .lb .lb-main-score{color:var(--gold-bright);}
 .lb .lb-row.ghost .lb-main,.lb .lb-row.ghost .lb-other{opacity:.65;}
 .lb .lb-scroll{padding-right:6px;}
+.medal-table.no-fj .mt-row{grid-template-columns:minmax(0,1fr) 34px 34px 34px 42px !important;}
+
+/* Simple Play: a picked player opens into a score card in the list */
+.sp-card{grid-column:1/-1;padding:12px;border-radius:14px;border:1.5px solid var(--gold);
+  background:linear-gradient(160deg,var(--panel-lit),var(--jeop-deep));}
+.sp-card.leading{box-shadow:0 0 14px rgba(255,204,51,.22);}
+.sp-top{display:flex;align-items:center;gap:10px;}
+.sp-info{flex:1;min-width:0;}
+.sp-name{font-family:'Oswald',sans-serif;font-weight:600;font-size:18px;color:var(--gold-bright);letter-spacing:.4px;}
+.sp-remove{width:30px;height:30px;flex-shrink:0;border-radius:8px;border:1px solid var(--line);background:transparent;
+  color:#8d94d0;font-size:14px;cursor:pointer;align-self:flex-start;}
+.sp-card .play-btns{margin-top:10px;}
+.sp-card .play-btns button{height:52px;}
