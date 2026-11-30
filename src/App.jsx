@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { fmtDate, Ico } from './components/shared.jsx';
 import { buildRatingMap, ALL_PLAYERS, PLAYER_CITY } from './model.js';
-import { fetchGames, fetchPlayers } from './db.js';
+import { fetchGames, fetchPlayers, fetchRulings } from './db.js';
 import { getMe, setMe as saveMe } from './viewer.js';
 import WhoAreYouModal from './components/WhoAreYouModal.jsx';
 import StandingsView from './components/StandingsView.jsx';
@@ -22,7 +22,6 @@ export default function App() {
   const [lastDate, setLastDate] = useState('');
   const [players, setPlayers] = useState(INITIAL_PLAYERS);
   const [editTarget, setEditTarget] = useState(null); // { date, couches } | null
-  const [boardNight, setBoardNight] = useState(null); // Standings night to open on
   const [me, setMeState] = useState(getMe);           // who's viewing on this device
   const [askWho, setAskWho] = useState(() => !getMe());
   // After a game: ask about rulings, then show that night's results.
@@ -50,6 +49,21 @@ export default function App() {
 
   useEffect(() => { reload(); }, []);
 
+  // Open rulings, for the badge on the Rulings tab. Polled, refreshed when the
+  // app comes back into view, and updated whenever the Rulings screen loads.
+  const [rulingsList, setRulingsList] = useState([]);
+  const refreshRulings = useCallback(() => { fetchRulings().then(setRulingsList).catch(() => {}); }, []);
+  useEffect(() => {
+    refreshRulings();
+    const t = setInterval(refreshRulings, 45000);
+    const onShow = () => { if (document.visibilityState === 'visible') refreshRulings(); };
+    document.addEventListener('visibilitychange', onShow);
+    window.addEventListener('focus', onShow);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow); };
+  }, [refreshRulings]);
+  const openRulings = rulingsList.filter(r => r.status === 'open' && Date.now() - Date.parse(r.created_at) < 24 * 3600 * 1000);
+  const waitingForMe = me ? openRulings.filter(r => r.player !== me && !(r.votes || []).some(v => v.voter === me)) : [];
+
   function handleSaved(date, couchData) {
     const n = couchData.reduce((s, c) => s + Object.keys(c.players).length, 0);
     setToast(`Logged ${n} score${n > 1 ? 's' : ''} for ${fmtDate(date)} ✓`);
@@ -65,7 +79,7 @@ export default function App() {
   }
 
   function handleEdit(date) {
-    setBoardNight(date); // come back to this night after editing
+    setResultsDate(date); // Edit lives on Results; come back to this night
 
     setEditTarget({ date, couches: couches.filter(c => c.date === date) });
   }
@@ -77,7 +91,7 @@ export default function App() {
     setEditTarget(null);
     // Go back to where Edit was tapped (Results or Standings), on that night.
     setResultsDate(date);
-    setTab(t => (t === 'results' ? 'results' : 'board'));
+    setTab('results');
   }
 
   function handleEditDeleted(date) {
@@ -85,7 +99,7 @@ export default function App() {
     setTimeout(() => setToast(''), 2600);
     setEditTarget(null);
     setResultsDate(null);
-    setTab(t => (t === 'results' ? 'results' : 'board'));
+    setTab('results');
   }
 
   if (!couches) {
@@ -137,18 +151,17 @@ export default function App() {
         <div className="tagline">The Kurjata Family League</div>
       </header>
 
-      {tab === 'board' && <StandingsView couches={couches} ratingMap={ratingMap} lastDate={lastDate} onEdit={handleEdit} me={me}
-        startNight={boardNight} />}
+      {tab === 'board' && <StandingsView couches={couches} ratingMap={ratingMap} />}
       {tab === 'entry' && <EntryView onSubmit={handleSaved} reload={reload} lastDate={lastDate} ratingMap={ratingMap} players={players}
         couches={couches} me={me} onChangeMe={() => setAskWho(true)} onRemoteSubmitted={handleRemoteSubmitted} />}
-      {tab === 'rulings' && <RulingsView key={rulingDate || 'rulings'} me={me} onChangeMe={() => setAskWho(true)}
+      {tab === 'rulings' && <RulingsView key={rulingDate || 'rulings'} me={me} onRulings={setRulingsList} onChangeMe={() => setAskWho(true)}
         couches={couches} reload={reload} startAskDate={rulingDate}
         onAskDone={rulingDate ? () => showResults(rulingDate) : null} />}
       {tab === 'results' && (resultsDate || lastDate) && (() => {
         const d = resultsDate || lastDate;
         return <NightResultsView date={d} couches={couches} ratingMap={ratingMap}
           onDate={setResultsDate} onEdit={handleEdit}
-          onRuling={() => startRuling(d)} onDone={() => { setBoardNight(d); setTab('board'); }} />;
+          onRuling={() => startRuling(d)} onDone={() => setTab('board')} />;
       })()}
       {tab === 'results' && !(resultsDate || lastDate) && <div className="scroll"><div className="empty">No games yet.</div></div>}
 
@@ -176,10 +189,15 @@ export default function App() {
           {Ico.plus}<span>Play</span></button>
         <button className={tab === 'results' ? 'on' : ''} onClick={() => { setResultsDate(null); setRulingDate(null); setTab('results'); }}>
           {Ico.chart}<span>Results</span></button>
-        <button className={tab === 'board' ? 'on' : ''} onClick={() => { setBoardNight(null); setTab('board'); }}>
+        <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>
           {Ico.trophy}<span>Standings</span></button>
-        <button className={tab === 'rulings' ? 'on' : ''} onClick={() => setTab('rulings')}>
-          {Ico.gavel}<span>Rulings</span></button>
+        <button className={`${tab === 'rulings' ? 'on' : ''} ${waitingForMe.length ? 'rul-waiting' : openRulings.length ? 'rul-open' : ''}`}
+          onClick={() => setTab('rulings')}
+          aria-label={waitingForMe.length ? `Rulings, ${waitingForMe.length} waiting for your vote` : 'Rulings'}>
+          <span className="nav-ico">{Ico.gavel}
+            {waitingForMe.length > 0 ? <span className="nav-badge">{waitingForMe.length}</span>
+              : openRulings.length > 0 ? <span className="nav-dot" /> : null}</span>
+          <span>Rulings</span></button>
       </nav>
     </>
   );

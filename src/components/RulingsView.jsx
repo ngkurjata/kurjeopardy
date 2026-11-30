@@ -112,7 +112,7 @@ function RulingCard({ r, me, onVote, busy }) {
 }
 
 // ── Main view ────────────────────────────────────────────────────────────────
-export default function RulingsView({ me, onChangeMe, couches, reload, startAskDate = null, onAskDone = null }) {
+export default function RulingsView({ me, onChangeMe, couches, reload, startAskDate = null, onAskDone = null, onRulings = null }) {
   const [rulings, setRulings] = useState(null);
   const [error, setError] = useState('');
   const [asking, setAsking] = useState(!!startAskDate);
@@ -137,6 +137,7 @@ export default function RulingsView({ me, onChangeMe, couches, reload, startAskD
         list = await fetchRulings();
       }
       setRulings(list);
+      onRulings?.(list); // keeps the Rulings tab badge current
       setError('');
     } catch (e) {
       setError(e.message || String(e));

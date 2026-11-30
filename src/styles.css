@@ -500,3 +500,14 @@ select.date-in{appearance:none;-webkit-appearance:none;}
 .res-num.on{font-family:'Anton',sans-serif;font-size:20px;}
 .res-num.score.on{color:var(--gold-bright);}
 .res-head .res-num.on{font-family:'Oswald',sans-serif;font-size:10px;font-weight:600;}
+
+/* Rulings tab: badge when rulings are waiting for this viewer's vote */
+.nav-ico{position:relative;display:inline-block;line-height:0;}
+.nav-badge{position:absolute;top:-6px;right:-10px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;
+  background:var(--red);color:#fff;font-family:'Oswald',sans-serif;font-weight:700;font-size:11px;line-height:17px;text-align:center;
+  box-shadow:0 0 0 2px var(--jeop-darker);}
+.nav-dot{position:absolute;top:-3px;right:-5px;width:8px;height:8px;border-radius:50%;background:var(--gold-bright);
+  box-shadow:0 0 0 2px var(--jeop-darker);}
+nav button.rul-open{color:var(--gold-soft);}
+nav button.rul-waiting{color:var(--gold-bright);animation:rulpulse 1.8s ease-in-out infinite;}
+@keyframes rulpulse{0%,100%{text-shadow:none;filter:none;}50%{filter:drop-shadow(0 0 7px rgba(255,204,51,.75));}}
