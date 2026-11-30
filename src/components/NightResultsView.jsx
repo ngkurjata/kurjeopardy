@@ -5,7 +5,7 @@ import { nightRanking, MIN_FOR_MEDALS } from '../medals.js';
 import { Avatar, fmtDate, fmtIdx, idxColor, localToday, Ico } from './shared.jsx';
 
 const SORT_KEY = 'kurjeopardy.resultsSort';
-const loadSort = () => { try { return localStorage.getItem(SORT_KEY) === 'hcp' ? 'hcp' : 'pure'; } catch { return 'pure'; } };
+const loadSort = () => { try { return localStorage.getItem(SORT_KEY) === 'pure' ? 'pure' : 'hcp'; } catch { return 'hcp'; } };
 const saveSort = s => { try { localStorage.setItem(SORT_KEY, s); } catch { /* fine */ } };
 
 // Everyone tied for the top value (ties share the win).
@@ -15,13 +15,12 @@ function topOf(rows, value) {
   return rows.filter(r => Math.abs(value(r) - best) < 1e-9);
 }
 
-function WinnerBox({ title, sub, names, value, valueColor, note }) {
+function WinnerBox({ title, names, value, valueColor, note }) {
   return (
     <div className="wb">
       <div className="wb-title">{title}</div>
       {names.length ? <>
         <div className="wb-who">{names.join(' & ')}</div>
-        {sub && <div className="wb-sub">{sub}</div>}
         <div className="wb-val" style={valueColor ? { color: valueColor } : undefined}>{value}</div>
       </> : <div className="wb-who wb-none">—</div>}
       {note && <div className="wb-note">{note}</div>}
@@ -53,7 +52,6 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
   const enoughCities = cityPure.length >= MIN_FOR_MEDALS.city;
   const pureCities = enoughCities ? cityPure.filter(c => c.place === 1) : [];
   const hcpCities = enoughCities ? cityHcp.filter(c => c.place === 1) : [];
-  const cityOfNames = rs => [...new Set(rs.map(r => CITY_NAMES[r.city] || r.city))].join(' & ');
 
   // The list, sorted by the chosen number; ties share a place.
   const value = r => (sort === 'pure' ? r.score : r.index);
@@ -92,37 +90,36 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
           </div>
         )}
 
-        {res.length > 0 && (
+        {res.length > 0 && <>
+          <div className="wb-head">Handicapped Winners</div>
           <div className="wb-grid">
-            <WinnerBox title="Straight Up · Player" names={purePlayers.map(r => r.name)}
-              sub={cityOfNames(purePlayers)} value={purePlayers[0]?.score} />
-            <WinnerBox title="Straight Up · City" names={pureCities.map(c => CITY_NAMES[c.key] || c.key)}
-              value={pureCities[0]?.value.toFixed(1)} note={enoughCities ? null : `needs ${MIN_FOR_MEDALS.city} cities`} />
-            <WinnerBox title="Handicapped · Player" names={hcpPlayers.map(r => r.name)}
-              sub={cityOfNames(hcpPlayers)} value={hcpBest == null ? '' : fmtIdx(hcpBest)}
+            <WinnerBox title="Player" names={hcpPlayers.map(r => r.name)}
+              value={hcpBest == null ? '' : fmtIdx(hcpBest)}
               valueColor={hcpBest == null ? undefined : idxColor(hcpBest)}
               note={hcpPlayers.length === 0 ? 'no eligible players yet'
                 : newAhead.length ? `${newAhead.join(', ')} higher but new (under 5 games)` : null} />
-            <WinnerBox title="Handicapped · City" names={hcpCities.map(c => CITY_NAMES[c.key] || c.key)}
+            <WinnerBox title="City" names={hcpCities.map(c => CITY_NAMES[c.key] || c.key)}
               value={hcpCities.length ? fmtIdx(hcpCities[0].value) : ''}
               valueColor={hcpCities.length ? idxColor(hcpCities[0].value) : undefined}
               note={enoughCities ? null : `needs ${MIN_FOR_MEDALS.city} cities`} />
           </div>
-        )}
+          <div className="wb-head">Straight Up Winners</div>
+          <div className="wb-grid">
+            <WinnerBox title="Player" names={purePlayers.map(r => r.name)} value={purePlayers[0]?.score} />
+            <WinnerBox title="City" names={pureCities.map(c => CITY_NAMES[c.key] || c.key)}
+              value={pureCities[0]?.value.toFixed(1)} note={enoughCities ? null : `needs ${MIN_FOR_MEDALS.city} cities`} />
+          </div>
+        </>}
 
         {res.length + partial.length > 0 && <>
-          <div className="res-sort">
-            <span>Sort</span>
-            <div className="seg">
-              <button className={sort === 'pure' ? 'on' : ''} onClick={() => setSort('pure')}>Straight Up</button>
-              <button className={sort === 'hcp' ? 'on' : ''} onClick={() => setSort('hcp')}>Handicapped</button>
-            </div>
-          </div>
           <div className="card res-list">
             <div className="res-row res-head">
-              <div className="res-place" /><div className="res-name" />
-              <div className={`res-num ${sort === 'pure' ? 'on' : ''}`}>Score</div>
-              <div className={`res-num ${sort === 'hcp' ? 'on' : ''}`}>Hcp</div>
+              <div className="res-name res-sortlabel">Sort by</div>
+              {/* The column headers are the sort buttons. */}
+              <button className={`res-sortbtn ${sort === 'pure' ? 'on' : ''}`} aria-pressed={sort === 'pure'}
+                onClick={() => setSort('pure')}>Score</button>
+              <button className={`res-sortbtn ${sort === 'hcp' ? 'on' : ''}`} aria-pressed={sort === 'hcp'}
+                onClick={() => setSort('hcp')}>Hcp</button>
             </div>
             {rows.map((r, i) => (
               <div className="res-row" key={`${r.name}:${i}`}>
@@ -130,7 +127,6 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
                 <Avatar name={r.name} size={30} />
                 <div className="res-name">
                   <div className="nm">{r.name}{r.provisional && <span className="prov">new</span>}</div>
-                  <div className="sub">{CITY_NAMES[r.city] || r.city}{r.size > 1 ? ` · vs ${r.size - 1}` : ' · solo'}</div>
                 </div>
                 <div className={`res-num score ${sort === 'pure' ? 'on' : ''}`}>{r.score}</div>
                 <div className={`res-num ${sort === 'hcp' ? 'on' : ''}`} style={{ color: idxColor(r.index) }}>{fmtIdx(r.index)}</div>
@@ -141,8 +137,7 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
                 <div className="res-place">–</div>
                 <Avatar name={r.name} size={30} />
                 <div className="res-name">
-                  <div className="nm">{r.name}{FEATURES.partialGame && <span className="prov">partial</span>}</div>
-                  <div className="sub">not ranked</div>
+                  <div className="nm">{r.name}{FEATURES.partialGame && <span className="prov">partial</span>}<span className="prov">not ranked</span></div>
                 </div>
                 <div className="res-num">{r.score}</div>
                 <div className="res-num">—</div>
