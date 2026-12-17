@@ -6,6 +6,7 @@ import { insertGame, addPlayer, replaceDay, deleteDay, partialSupported } from '
 import { Avatar, fmtDate, nightName, VsTarget, localToday, DateChoice } from './shared.jsx';
 import { orderPlayersFor } from '../viewer.js';
 import { FEATURES } from '../features.js';
+import { useKeepAwake } from '../wakeLock.js';
 import {
   loadLive, saveLive, useLiveGame, createLiveGame, fetchOpenLiveGames, fetchLiveScores,
   liveBump, liveAddPlayer, liveRemovePlayer, liveSetOrder, liveResetScores, liveSetDate,
@@ -230,6 +231,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   couches: history = [], me = '', onChangeMe = null,
   editDate = null, editCouches = null, onCancel = null, onDeleted = null, onRemoteSubmitted = null }) {
   const isEditMode = !!editDate;
+  useKeepAwake(!isEditMode); // screen stays on while keeping score
   // Resume a shared live game this phone is in, or else an in-progress game saved on this phone.
   const [liveRec] = useState(() => (editDate || SIMPLE ? null : loadLive()));
   const [draft] = useState(() => (editDate || liveRec ? null : loadDraft()));

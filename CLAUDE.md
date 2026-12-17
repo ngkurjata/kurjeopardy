@@ -47,6 +47,7 @@ After a submit, the app goes straight to that night's results.
 - `db.js`: all Supabase calls, except live games (`live.js`).
 - `viewer.js`: who is on this device, and player ordering.
 - `draft.js`: saves an unfinished game on the phone.
+- `wakeLock.js`: keeps the screen on while the Play tab is open (lets go after 60 minutes without a tap).
 - `version.js`: the version number in the header.
 - `features.js`: on/off switches for old features.
 - `live.js`, `ghost.js`: the switched-off live game and ghost race.
