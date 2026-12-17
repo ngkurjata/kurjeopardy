@@ -34,8 +34,12 @@ export function nightRanking(date, couches, ratingMap, scope, mode) {
       key: city, value: mode === 'pure' ? b.sum : b.sum / b.n, players: b.n, fjRight: b.fjRight, fjMarked: b.fjMarked,
     }));
   }
+  return setPlaces(rows);
+}
+
+// Sorts best first and sets each row's place. Equal values share a place (1, 1, 3).
+function setPlaces(rows) {
   rows.sort((a, b) => b.value - a.value);
-  // Competition ranking: equal values share a place.
   rows.forEach((r, i) => {
     r.place = i > 0 && Math.abs(r.value - rows[i - 1].value) < 1e-9 ? rows[i - 1].place : i + 1;
   });
@@ -59,11 +63,14 @@ export function finalCounts(dates, couches, scope) {
 }
 
 // Medal table over a set of dates: [{ key, gold, silver, bronze, points, nights }]
+// Handicapped player medals leave out new players (under 5 games), and everyone
+// below them moves up. New players still count toward the night's 3+ players.
 export function medalTable(dates, couches, ratingMap, scope, mode) {
   const t = {};
   for (const d of dates) {
-    const rows = nightRanking(d, couches, ratingMap, scope, mode);
+    let rows = nightRanking(d, couches, ratingMap, scope, mode);
     if (!nightCounts(rows, scope)) continue;
+    if (scope === 'ind' && mode === 'hcp') rows = setPlaces(rows.filter(r => !r.provisional));
     for (const r of rows) {
       const row = (t[r.key] = t[r.key] || { key: r.key, gold: 0, silver: 0, bronze: 0, points: 0, nights: 0 });
       row.nights++;

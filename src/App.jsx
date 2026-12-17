@@ -39,14 +39,15 @@ export default function App() {
     setAskWho(false);
   }
 
-  async function reload() {
+  // Stable across renders: the Rulings screen reloads whenever this changes.
+  const reload = useCallback(async () => {
     const [data, pList] = await Promise.all([fetchGames(), fetchPlayers()]);
     setCouches(data);
     setRatingMap(buildRatingMap(data));
     setLastDate(data.length ? data[data.length - 1].date : '');
     setPlayers(pList);
     return data;
-  }
+  }, []);
 
   useEffect(() => { reload(); }, []);
 

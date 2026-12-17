@@ -59,7 +59,7 @@ After a submit, the app asks "Need any rulings?" and then shows that night's res
 **Two views**
 - Straight Up: raw score.
 - Handicapped: score minus target. The target comes from the player's last 20 games and who shared their couch. It uses ratings from before that night.
-- Handicapped winners leave out players with under 5 games. The code applies this to the Results winner box and Records, but **not** to the Standings medal table (`medalTable` in `medals.js`), where new players can still earn medals. Ask Nate before changing that.
+- Handicapped winners leave out players with under 5 games, in the Results winner box, the Standings medal table and Records. Everyone below them moves up. They still count toward the 3+ players a night needs, and toward their city's average.
 
 **Cities are fixed teams**, whatever couch or city someone played from (`CITY_TEAM` in `model.js`):
 - Prince George (PG): Naomi, Stevie

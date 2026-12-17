@@ -158,6 +158,7 @@ export default function StandingsView({ couches, ratingMap }) {
             Each night: 1st = 🥇 3 pts, 2nd = 🥈 2 pts, 3rd = 🥉 1 pt{mode === 'hcp' ? ', ranked by score vs target' : ', ranked by raw score'}
             {scope === 'city' ? (mode === 'hcp' ? ' (cities use their players’ average)' : ' (cities use their players’ total)') : ''}.
             {' '}A night counts when at least {MIN_FOR_MEDALS[scope]} {scope === 'ind' ? 'players' : 'cities'} played.
+            {scope === 'ind' && mode === 'hcp' ? ' New players (under 5 games) don’t earn medals yet.' : ''}
           </div>
         </div>
         )}
