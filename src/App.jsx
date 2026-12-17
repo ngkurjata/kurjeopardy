@@ -3,6 +3,7 @@ import { fmtDate, Ico } from './components/shared.jsx';
 import { buildRatingMap, ALL_PLAYERS, PLAYER_CITY } from './model.js';
 import { fetchGames, fetchPlayers, fetchRulings } from './db.js';
 import { getMe, setMe as saveMe } from './viewer.js';
+import { FEATURES } from './features.js';
 import { APP_VERSION } from './version.js';
 import WhoAreYouModal from './components/WhoAreYouModal.jsx';
 import StandingsView from './components/StandingsView.jsx';
@@ -25,7 +26,7 @@ export default function App() {
   const [editTarget, setEditTarget] = useState(null); // { date, couches } | null
   const [me, setMeState] = useState(getMe);           // who's viewing on this device
   const [askWho, setAskWho] = useState(() => !getMe());
-  // After a game: ask about rulings, then show that night's results.
+  // After a game: show that night's results (with the rulings popup first, if it's on).
   const [askRulings, setAskRulings] = useState(null); // date | null
   const [rulingDate, setRulingDate] = useState(null);  // prefill for Ask for a Ruling
   const [resultsDate, setResultsDate] = useState(null);
@@ -68,9 +69,9 @@ export default function App() {
 
   function handleSaved(date, couchData) {
     const n = couchData.reduce((s, c) => s + Object.keys(c.players).length, 0);
-    setToast(`Logged ${n} score${n > 1 ? 's' : ''} for ${fmtDate(date)} ✓`);
+    setToast(`${n} score${n > 1 ? 's' : ''} saved ✓`);
     setTimeout(() => setToast(''), 2600);
-    setAskRulings(date);
+    if (FEATURES.rulingsPopup) setAskRulings(date); else showResults(date);
   }
 
   // Another phone submitted the shared game this phone was in.
@@ -87,8 +88,7 @@ export default function App() {
   }
 
   function handleEditSaved(date, couchData) {
-    const n = couchData.reduce((s, c) => s + Object.keys(c.players).length, 0);
-    setToast(`Updated ${n} score${n > 1 ? 's' : ''} for ${fmtDate(date)} ✓`);
+    setToast('Changes saved ✓');
     setTimeout(() => setToast(''), 2600);
     setEditTarget(null);
     // Go back to where Edit was tapped (Results or Standings), on that night.
@@ -163,7 +163,7 @@ export default function App() {
         const d = resultsDate || lastDate;
         return <NightResultsView date={d} couches={couches} ratingMap={ratingMap}
           onDate={setResultsDate} onEdit={handleEdit}
-          onRuling={() => startRuling(d)} onDone={() => setTab('board')} />;
+          onRuling={() => startRuling(d)} />;
       })()}
       {tab === 'results' && !(resultsDate || lastDate) && <div className="scroll"><div className="empty">No games yet.</div></div>}
 

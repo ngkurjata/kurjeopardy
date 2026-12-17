@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { fetchRulings, askRuling, castVote, resolveRuling } from '../db.js';
-import { Avatar, fmtDate, localToday, DateChoice } from './shared.jsx';
+import { Avatar, fmtDate, nightName, localToday, DateChoice } from './shared.jsx';
 
 // Must match resolve_ruling() in rulings_setup.sql.
 const VOTES_TO_WIN = 3;
@@ -15,7 +15,9 @@ function timeLeft(createdAt) {
 
 // ── Ask form ─────────────────────────────────────────────────────────────────
 function AskForm({ me, dates, initialDate, onDone, onCancel }) {
-  const [date, setDate] = useState(initialDate || localToday());
+  // Starts on the last night you played, so there's usually nothing to pick.
+  const [date, setDate] = useState(initialDate || dates[dates.length - 1] || localToday());
+  const [pickDate, setPickDate] = useState(false);
   const [answer, setAnswer] = useState('');
   const [said, setSaid] = useState('');
   const [note, setNote] = useState('');
@@ -24,7 +26,7 @@ function AskForm({ me, dates, initialDate, onDone, onCancel }) {
 
   async function submit() {
     if (!said.trim() || !answer.trim()) { setError('Fill in what you said and the answer.'); return; }
-    if (!dates.includes(date)) { setError(`You don't have a score logged for ${fmtDate(date)}. Add your score first.`); return; }
+    if (!dates.includes(date)) { setError(`You have no score for ${fmtDate(date)} yet. Add it first.`); return; }
     setSaving(true);
     try {
       await askRuling({ date, player: me, answer: answer.trim(), said: said.trim(), note: note.trim() });
@@ -38,8 +40,10 @@ function AskForm({ me, dates, initialDate, onDone, onCancel }) {
   return (
     <div className="card ruling-form">
       <div className="ruling-form-title">Ask for a ruling</div>
-      <div className="field-label">Game night</div>
-      <DateChoice value={date} onChange={d => { setDate(d); setError(''); }} disabled={saving} />
+      <div className="night-line">{nightName(date)}
+        {!pickDate && <button className="link-btn" onClick={() => setPickDate(true)} disabled={saving}>Change night</button>}
+      </div>
+      {pickDate && <DateChoice value={date} onChange={d => { setDate(d); setError(''); }} disabled={saving} />}
       <div className="field-label">I said</div>
       <input className="date-in" value={said} maxLength={120} placeholder="e.g. Lee Harvey Oswald"
         onChange={e => { setSaid(e.target.value); setError(''); }} />
@@ -53,7 +57,7 @@ function AskForm({ me, dates, initialDate, onDone, onCancel }) {
       <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
         <button className="pp" style={{ flex: 1, padding: '11px 0' }} onClick={onCancel} disabled={saving}>Cancel</button>
         <button className="big-btn" style={{ flex: 2, marginTop: 0, padding: '11px 0', fontSize: 14 }}
-          onClick={submit} disabled={saving}>{saving ? 'Sending…' : 'Count it? Ask the family'}</button>
+          onClick={submit} disabled={saving}>{saving ? 'Sending…' : 'Ask the family'}</button>
       </div>
     </div>
   );
@@ -118,11 +122,11 @@ export default function RulingsView({ me, onChangeMe, couches, reload, startAskD
   const [asking, setAsking] = useState(!!startAskDate);
   const [busy, setBusy] = useState(false);
 
-  // Nights this player has a score for, most recent first.
+  // Nights this player has a score for, oldest first.
   const myDates = useMemo(() => {
     const ds = new Set();
     for (const c of couches || []) if (c.players.some(p => p.name === me)) ds.add(c.date);
-    return [...ds];
+    return [...ds].sort();
   }, [couches, me]);
 
   const load = useCallback(async () => {
@@ -172,8 +176,7 @@ export default function RulingsView({ me, onChangeMe, couches, reload, startAskD
     <div className="scroll fade">
       <div className="pad">
         <div className="hint" style={{ marginTop: 4, marginBottom: 12 }}>
-          Said something close? Ask the family. First to {VOTES_TO_WIN} votes wins, or whoever's
-          ahead after 24 hours. If it counts, you get +1 for that night.
+          Said something close? The family votes. If it counts, you get +1.
         </div>
 
         {!me ? (
@@ -189,7 +192,7 @@ export default function RulingsView({ me, onChangeMe, couches, reload, startAskD
         {error && <div className="total-chip bad" style={{ marginTop: 10 }}>Couldn't load rulings: {error}</div>}
         {rulings === null && <div className="empty">Loading rulings…</div>}
 
-        {open.length > 0 && <div className="section-title">Awaiting a verdict</div>}
+        {open.length > 0 && <div className="section-title">Vote on these</div>}
         {open.map(r => <RulingCard key={r.id} r={r} me={me} onVote={vote} busy={busy} />)}
 
         {decided.length > 0 && <div className="section-title">Past rulings</div>}

@@ -31,6 +31,21 @@ export function fmtDate(d) {
   return `${mo} ${+day}, ${y}`;
 }
 
+// A game night in plain words: "Tonight", "Last night", or "Wed, Dec 16".
+export function nightName(d) {
+  if (d === localToday()) return 'Tonight';
+  if (d === localDaysAgo(1)) return 'Last night';
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T00:00:00').getDay()];
+  return `${day}, ${d.slice(0, 4) === localToday().slice(0, 4) ? fmtShort(d) : fmtDate(d)}`;
+}
+
+// How a score compares with its target: "3.3 to go" or "0.4 over".
+export function VsTarget({ score, target }) {
+  const gap = Math.round((score - target) * 10) / 10;
+  return <span style={{ color: gap >= 0 ? 'var(--green)' : '#f0938e' }}>
+    {gap >= 0 ? `${gap.toFixed(1)} over` : `${(-gap).toFixed(1)} to go`}</span>;
+}
+
 export const Ico = {
   trophy: <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9H4.5a2.5 2.5 0 010-5H6m12 5h1.5a2.5 2.5 0 000-5H18M6 4h12v5a6 6 0 11-12 0V4z"/><path d="M9 18h6M10 22h4M12 18v4"/></svg>,
   plus: <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>,

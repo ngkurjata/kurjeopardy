@@ -8,7 +8,7 @@ The Kurjata family's Jeopardy score app. Family members in three cities watch th
    - **With every deploy, add 1 to `APP_VERSION` in `src/version.js`**, put `(vXXX)` at the end of the commit message, and tell Nate which version has the change. The number shows in the app header.
    - If a change needs SQL, give Nate the SQL first and deploy after he says it has run, unless the app works fine without it.
 2. **Database changes: give Nate SQL to paste into the Supabase SQL Editor.** Don't run it yourself, through any tool. The Supabase project is `kurjeopardy`.
-3. **Keep unused old features in the code** (live game, partial games, Final round). They are switched off on purpose in `src/features.js`. Don't delete them or tidy them away.
+3. **Keep unused old features in the code** (live game, partial games, Final round, rulings popup). They are switched off on purpose in `src/features.js`. Don't delete them or tidy them away.
 
 Give Nate clear, step-by-step instructions when he has something to do.
 
@@ -33,9 +33,11 @@ node scripts/check-ghost.mjs   # checks for the ghost math; the only tests
 | Play (home) | `EntryView.jsx` | Pick players, tap scores, submit. Also edits or deletes a past night. |
 | Results | `NightResultsView.jsx` | One night: winner boxes and a sortable list. |
 | Standings | `StandingsView.jsx` | Medal tables by week, month, year, all time; plus Records. |
-| Rulings | `RulingsView.jsx` | Family votes on disputed answers. |
+| Rulings | `RulingsView.jsx` | Family votes on disputed answers. Also reached from a button on Results. |
 
-After a submit, the app asks "Need any rulings?" and then shows that night's results.
+After a submit, the app goes straight to that night's results.
+
+**Keep it simple.** Nate's design rule is "Don't make me think". Every screen should have one obvious next step, plain words, and no question the app can answer itself. Put rare options behind a link. Use "Tonight" / "Last night" (`nightName()`) and "3.3 to go" / "0.4 over" (`VsTarget`), not shorthand like "HCP". Don't add popups or extra rows of buttons without a strong reason.
 
 ## Other files in `src/`
 
@@ -85,7 +87,8 @@ Only the rulings SQL is in the repo. Everything else exists only in Supabase, so
 ## Easy to get wrong
 
 - `PLAYER_CITY` is not the team list. It sets the city saved on each row (it still has Kevin as WK). Scoring uses `teamOf()` / `CITY_TEAM`.
-- A player added in the app always scores for Dawson Creek, whichever city is picked, until added to `CITY_TEAM`.
+- A player added in the app always plays for Dawson Creek, so the app doesn't ask for a city. To put someone on another team, add them to `CITY_TEAM`.
+- Submitting re-reads the scores first and warns if a picked player already has one that night. Two phones submitting the same game has caused duplicates before.
 - Build dates from the local clock (`localToday()`), never `toISOString()`, which can shift the day.
 - The 3-vote and 24-hour ruling limits are in both `RulingsView.jsx` and `resolve_ruling()`. Change them together.
 - Partial games still in the data stay out of ratings, medals and records, even with the switch off.

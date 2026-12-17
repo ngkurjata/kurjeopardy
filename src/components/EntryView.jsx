@@ -3,7 +3,7 @@ import { PLAYER_CITY } from '../model.js';
 import { goalScore, snapshotForDate } from '../targets.js';
 import { loadDraft, saveDraft } from '../draft.js';
 import { insertGame, addPlayer, replaceDay, deleteDay, partialSupported } from '../db.js';
-import { Avatar, fmtDate, localToday, DateChoice } from './shared.jsx';
+import { Avatar, fmtDate, nightName, VsTarget, localToday, DateChoice } from './shared.jsx';
 import { orderPlayersFor } from '../viewer.js';
 import { FEATURES } from '../features.js';
 import {
@@ -140,11 +140,11 @@ function LiveBoard({ players, finals = {}, snapshot, ghosts = [], ghostsAvailabl
 }
 
 // ── Add-Player Modal ──────────────────────────────────────────────────────────
-const CITIES = ['DC', 'PG', 'WK'];
+// New players always play for Dawson Creek (see CITY_TEAM in model.js), so there's no city to ask for.
+const NEW_PLAYER_CITY = 'DC';
 
 function AddPlayerModal({ players, onAdd, onCancel }) {
   const [name, setName] = useState('');
-  const [city, setCity] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -155,11 +155,10 @@ function AddPlayerModal({ players, onAdd, onCancel }) {
     if (players.some(p => p.name.toLowerCase() === trimmed.toLowerCase())) {
       setError("That name's already used."); return;
     }
-    if (!city) { setError('Please choose a city.'); return; }
     setSaving(true);
     try {
-      await addPlayer(trimmed, city);
-      onAdd(); // triggers reload() in parent
+      await addPlayer(trimmed, NEW_PLAYER_CITY);
+      onAdd(trimmed); // triggers reload() in parent
     } catch (e) {
       setError('Failed to add player: ' + (e.message || e));
       setSaving(false);
@@ -199,22 +198,6 @@ function AddPlayerModal({ players, onAdd, onCancel }) {
           onKeyDown={e => e.key === 'Enter' && handleSubmit()}
           style={{ marginBottom: 14 }}
         />
-
-        <div style={{
-          fontFamily: "'Oswald',sans-serif", fontWeight: 600, fontSize: 11,
-          textTransform: 'uppercase', letterSpacing: 1, color: 'var(--gold-soft)',
-          marginBottom: 7,
-        }}>City</div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-          {CITIES.map(c => (
-            <button
-              key={c}
-              className={`pp${city === c ? ' sel' : ''}`}
-              style={{ flex: 1 }}
-              onClick={() => { setCity(c); setError(''); }}
-            >{c}</button>
-          ))}
-        </div>
 
         {error && (
           <div style={{
@@ -291,6 +274,9 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   const [submitting, setSubmitting] = useState(false);
   const [showAddPlayer, setShowAddPlayer] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showDates, setShowDates] = useState(date !== localToday()); // date picker open
+  const [showAll, setShowAll] = useState(false);       // list everyone, not just the usual players
+  const [pickCouch, setPickCouch] = useState(null);    // edit: which couch's player list is open
   const [confirmReset, setConfirmReset] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   // New games are two steps: pick who's playing, then keep score (live or at the end).
@@ -725,8 +711,17 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
   async function handleSubmitClick() {
     if (isEditMode) { setShowConfirm(true); return; }
     if (live) { submitLive(); return; }
+    if (!anyScored && !window.confirm('Everyone is at 0. Submit anyway?')) return;
     setSubmitting(true);
     try {
+      // Catch the same game being submitted twice, from this phone or another one.
+      const latest = await reload();
+      const already = (latest || []).filter(c => c.date === date).flatMap(c => c.players)
+        .filter(p => usedPlayers.has(p.name));
+      if (already.length) {
+        const who = [...new Set(already.map(p => `${p.name} (${p.score})`))].join(', ');
+        if (!window.confirm(`Already saved for ${fmtDate(date)}: ${who}.\n\nTo change a score, tap Cancel, then Results › Fix a score.\n\nSave a second score anyway?`)) return;
+      }
       await insertGame(date, couches.map(c => ({ ...c, partial })), cityOf, finals);
       gameSaved.current = true;
       saveDraft(null);
@@ -802,6 +797,9 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
     }
   }
 
+  // Names offered: the viewer and their usual couch-mates, until "Someone else…".
+  const pickList = SIMPLE && !isEditMode && !showAll && orderedPlayers.some(p => p.regular)
+    ? orderedPlayers.filter(p => p.regular) : orderedPlayers;
   const usedPlayers = new Set(couches.flatMap(c => Object.keys(c.players)));
   const couchTotals = couches.map(c => Object.values(c.players).reduce((a, b) => a + b, 0));
   const anyOver = couchTotals.some(t => t > 66);
@@ -881,39 +879,36 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
             ghostsAvailable={ghostRows.length > 0} demo={GHOST_DEMO} />
         )}
         {(isEditMode || picking) && <>
-        <div className="field-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>Game Date</span>
-          {isEditMode && onCancel && (
-            <span style={{ color: 'var(--gold-soft)', cursor: 'pointer', fontSize: 12, fontWeight: 600, letterSpacing: 1 }}
-              onClick={onCancel}>✕ Cancel</span>
-          )}
+        <div className="game-head">
+          <div>
+            <div className="gh-date">{nightName(date)}</div>
+            <div className="gh-sub">{isEditMode ? 'Fix the scores, then save' : 'Tap + for each right answer'}</div>
+          </div>
+          {isEditMode
+            ? onCancel && <button className="link-btn" onClick={onCancel}>✕ Cancel</button>
+            : !showDates && <button className="link-btn" onClick={() => setShowDates(true)}>Not tonight?</button>}
         </div>
-        {isEditMode
-          ? <div className="date-in" style={{ color: 'var(--gold-bright)', opacity: 0.75, cursor: 'default' }}>
-              {fmtDate(date)}
-            </div>
-          : <DateChoice value={date} onChange={changeDate} disabled={submitting} />}
+        {!isEditMode && showDates && <DateChoice value={date} onChange={changeDate} disabled={submitting} />}
         </>}
 
         {couches.map((couch, ci) => (
           <div key={ci}>
-            {(isEditMode || picking) && <>
+            {(isEditMode || (picking && !SIMPLE)) && <>
             <div className="field-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{isEditMode ? `Couch ${ci + 1} — Who Played This Screen?` : SIMPLE ? 'Who’s Playing' : 'Players'}</span>
+              <span>{isEditMode ? (couches.length > 1 ? `Couch ${ci + 1}` : 'Scores') : 'Players'}</span>
               {couches.length > 1 &&
                 <span style={{ color: 'var(--red)', cursor: 'pointer' }}
                   onClick={() => setCouches(cs => cs.filter((_, i) => i !== ci))}>remove</span>}
             </div>
             </>}
             <div className={isEditMode ? 'couch-box' : ''}>
-              {(isEditMode || picking) && <>
+              {(picking || (isEditMode && (pickCouch === ci || !Object.keys(couch.players).length))) && <>
               <div className={`player-pick ${isEditMode ? '' : 'list'}`}>
                 {/* Simple Play: picked players first, as score cards, in the order they were tapped. */}
                 {SIMPLE && !isEditMode && Object.keys(couch.players).map(name => {
                     const names = Object.keys(couch.players);
                     const v = couch.players[name];
                     const target = parseFloat(goalScore(name, names, snapshot));
-                    const vs = v - target;
                     const leading = couchLeaders[ci].includes(name);
                     return (
                       <div className={`sp-card ${leading ? 'leading' : ''}`} key={name}>
@@ -923,8 +918,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                             <div className="sp-name">{name}{leading && ' 👑'}</div>
                             <div className="vs-line">
                               Target {target.toFixed(1)}
-                              {couchTotals[ci] > 0 && <> · <span style={{ color: vs >= 0 ? 'var(--green)' : '#f0938e' }}>
-                                {vs >= 0 ? '+' : '−'}{Math.abs(vs).toFixed(1)}</span></>}
+                              {couchTotals[ci] > 0 && <> · <VsTarget score={v} target={target} /></>}
                             </div>
                           </div>
                           <div className="play-score">{v}</div>
@@ -940,13 +934,13 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                       </div>
                     );
                 })}
-                {SIMPLE && !isEditMode && Object.keys(couch.players).length > 0 &&
-                  <div className="pp-divider">Tap to add</div>}
-                {orderedPlayers.map(({ name, regular }, i) => {
+                {SIMPLE && !isEditMode && pickList.some(p => !(p.name in couch.players)) &&
+                  <div className="pp-divider">{Object.keys(couch.players).length ? 'Who else is playing?' : 'Who’s playing?'}</div>}
+                {pickList.map(({ name, regular }, i) => {
                   const sel = name in couch.players;
                   const takenElsewhere = usedPlayers.has(name) && !sel;
                   // Start "everyone else" on its own row after the viewer's group.
-                  const firstOfRest = !regular && i > 0 && orderedPlayers[i - 1].regular &&
+                  const firstOfRest = !regular && i > 0 && pickList[i - 1].regular &&
                     (!SIMPLE || isEditMode || orderedPlayers.slice(0, i).some(p => !(p.name in couch.players)));
                   if (SIMPLE && !isEditMode && sel) return null; // shown as a score card above
                   return (
@@ -960,15 +954,17 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                     </Fragment>
                   );
                 })}
+                {pickList.length < orderedPlayers.length &&
+                  <button className="pp more" disabled={submitting} onClick={() => setShowAll(true)}>Someone else…</button>}
                 {/* Add Player button — visually subordinate */}
-                <button
+                {pickList.length === orderedPlayers.length && <button
                   className="pp"
-                  style={{ opacity: 0.55, fontSize: 11 }}
+                  style={{ opacity: 0.75, fontSize: SIMPLE && !isEditMode ? 15 : 11 }}
                   disabled={submitting}
                   onClick={() => setShowAddPlayer(true)}
-                >+ Add Player</button>
+                >+ New player</button>}
               </div>
-              {ci === 0 && onChangeMe && !(SIMPLE && !isEditMode) && (
+              {ci === 0 && onChangeMe && !SIMPLE && (
                 <div className="hint" style={{ marginTop: 8 }}>
                   {me ? <>Sorted for {me} · </> : null}
                   <span style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={onChangeMe}>
@@ -1019,8 +1015,7 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                         <div>{name}{leading && ' 👑'}</div>
                         <div className="vs-line">
                           Target {target.toFixed(1)}
-                          {couchTotals[ci] > 0 && <> · <span style={{ color: vs >= 0 ? 'var(--green)' : '#f0938e' }}>
-                            {vs >= 0 ? '+' : '−'}{Math.abs(vs).toFixed(1)}</span></>}
+                          {couchTotals[ci] > 0 && <> · <VsTarget score={couch.players[name]} target={target} /></>}
                         </div>
                         <FinalToggle value={finals[name]} onChange={v => setFinal(name, v)} disabled={submitting} />
                       </div>
@@ -1034,6 +1029,8 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
                   {couchTotals[ci] > 66 &&
                     <div className="total-chip bad">Over the max! ({couchTotals[ci]} / 66)</div>}
                 </div>}
+              {isEditMode && pickCouch !== ci && Object.keys(couch.players).length > 0 &&
+                <button className="link-btn" disabled={submitting} onClick={() => setPickCouch(ci)}>Add or remove a player</button>}
               {isEditMode && (
                 <PartialCheck checked={!!couch.partial} disabled={submitting}
                   onChange={v => setCouches(cs => cs.map((c, i) => (i === ci ? { ...c, partial: v } : c)))} />
@@ -1046,13 +1043,13 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           <button className="pp" style={{ width: '100%', marginBottom: 8 }}
             disabled={submitting}
             onClick={() => setCouches(cs => [...cs, { players: {} }])}>
-            + Add Another Couch
+            + Add another couch
           </button>
         )}
         {SIMPLE && picking && <>
           {couchTotals[0] > 66 && <div className="total-chip bad">Over the max! ({couchTotals[0]} / 66)</div>}
           <button className="big-btn start-sticky" disabled={anyEmpty || anyOver || submitting} onClick={handleSubmitClick}>
-            {submitting ? 'Saving…' : anyEmpty ? 'Tap who’s playing' : `Submit scores · ${myNames.length} player${myNames.length > 1 ? 's' : ''}`}
+            {submitting ? 'Saving…' : anyEmpty ? 'Tap who’s playing' : 'Submit scores'}
           </button>
         </>}
         {!SIMPLE && picking && (live || anyEmpty || starting) && (
@@ -1105,14 +1102,14 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
           <div className="hint">Type 0 for anyone who didn’t get one.</div>
         </>}
         {scoring && <>
-        <div className="hint">
+        {!isEditMode && <div className="hint">
           Target scores are based on past performance, and adjust as more games are played.
           New players start with a target near the family average.
-        </div>
+        </div>}
         {!isEditMode && <PartialCheck checked={partial} onChange={setPartial} disabled={submitting} />}
         <button className="big-btn" disabled={anyOver || anyEmpty || submitting}
           onClick={handleSubmitClick}>
-          {submitting ? 'Saving…' : isEditMode ? 'Update Scores' : 'Submit Scores'}
+          {submitting ? 'Saving…' : isEditMode ? 'Save changes' : 'Submit Scores'}
         </button>
         {isEditMode && onDeleted && (
           <div className="hint" style={{ textAlign: 'center' }}>
@@ -1138,16 +1135,16 @@ export default function EntryView({ onSubmit, reload, lastDate, ratingMap, playe
         )}
         </>}
         {isEditMode && <div className="hint">
-          Add a separate couch for each screen being played — Dawson Creek,
-          Prince George and West Kelowna are usually their own couches.
+          A couch is everyone watching on the same TV.
         </div>}
       </div>
 
       {showAddPlayer && (
         <AddPlayerModal
           players={players}
-          onAdd={async () => {
+          onAdd={async name => {
             await reload();
+            if (SIMPLE && !isEditMode) togglePlayer(0, name); // they're playing, so pick them
             setShowAddPlayer(false);
           }}
           onCancel={() => setShowAddPlayer(false)}

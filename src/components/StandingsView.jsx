@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { CITY_NAMES } from '../model.js';
 import { FEATURES } from '../features.js';
 import { nightRanking, medalTable, nightCounts, finalCounts, MIN_FOR_MEDALS } from '../medals.js';
@@ -11,6 +11,10 @@ const PERIODS = [
   { id: 'year', label: 'Year' }, { id: 'all', label: 'All time' },
   { id: 'records', label: 'Records' },
 ];
+// Remembers the last view on this phone, so it opens the way you left it.
+const VIEW_KEY = 'kurjeopardy.standings';
+const loadView = () => { try { return JSON.parse(localStorage.getItem(VIEW_KEY)) || {}; } catch { return {}; } };
+const oneOf = (v, list) => (list.includes(v) ? v : list[0]);
 const RECORD_COUNT = 10;
 // A city record needs at least this many of its players on the night.
 const MIN_CITY_PLAYERS = 2;
@@ -55,9 +59,13 @@ function Badge({ scope, k }) {
 }
 
 export default function StandingsView({ couches, ratingMap }) {
-  const [scope, setScope] = useState('ind');   // ind | city
-  const [mode, setMode] = useState('hcp');    // pure | hcp
-  const [period, setPeriod] = useState('week');
+  const [saved] = useState(loadView);
+  const [scope, setScope] = useState(oneOf(saved.scope, ['ind', 'city']));
+  const [mode, setMode] = useState(oneOf(saved.mode, ['hcp', 'pure']));
+  const [period, setPeriod] = useState(oneOf(saved.period, PERIODS.map(p => p.id)));
+  useEffect(() => {
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify({ scope, mode, period })); } catch { /* fine */ }
+  }, [scope, mode, period]);
   const allDates = useMemo(() => [...new Set(couches.map(c => c.date))].sort(), [couches]);
   const records = useMemo(() => (period === 'records' ? recordNights(allDates, couches, ratingMap, scope, mode) : []),
     [period, allDates, couches, ratingMap, scope, mode]);
@@ -80,17 +88,19 @@ export default function StandingsView({ couches, ratingMap }) {
     <div className="scroll fade">
       <div className="pad">
         <div className="seg">
-          <button className={scope === 'ind' ? 'on' : ''} onClick={() => setScope('ind')}>Players</button>
-          <button className={scope === 'city' ? 'on' : ''} onClick={() => setScope('city')}>Cities</button>
-        </div>
-        <div className="seg" style={{ marginTop: 6 }}>
-          <button className={mode === 'hcp' ? 'on' : ''} onClick={() => setMode('hcp')}>Handicapped</button>
-          <button className={mode === 'pure' ? 'on' : ''} onClick={() => setMode('pure')}>Straight Up</button>
-        </div>
-        <div className="seg" style={{ marginTop: 6 }}>
           {PERIODS.map(p => (
             <button key={p.id} className={period === p.id ? 'on' : ''} onClick={() => setPeriod(p.id)}>{p.label}</button>
           ))}
+        </div>
+        <div className="seg-pair">
+          <div className="seg">
+            <button className={scope === 'ind' ? 'on' : ''} onClick={() => setScope('ind')}>Players</button>
+            <button className={scope === 'city' ? 'on' : ''} onClick={() => setScope('city')}>Cities</button>
+          </div>
+          <div className="seg">
+            <button className={mode === 'hcp' ? 'on' : ''} onClick={() => setMode('hcp')}>Handicapped</button>
+            <button className={mode === 'pure' ? 'on' : ''} onClick={() => setMode('pure')}>Straight Up</button>
+          </div>
         </div>
       </div>
 
@@ -100,7 +110,7 @@ export default function StandingsView({ couches, ratingMap }) {
           <div className="card rec-table">
             <div className="rec-row rec-head">
               <div className="mt-name">{scope === 'ind' ? 'Player' : 'City'}</div>
-              <div className="rec-val">{mode === 'hcp' ? 'Hcp' : 'Score'}</div>
+              <div className="rec-val">{mode === 'hcp' ? 'Vs target' : 'Score'}</div>
             </div>
             {records.map(r => (
               <div className="rec-row" key={`${r.key}:${r.date}`}>
@@ -119,12 +129,12 @@ export default function StandingsView({ couches, ratingMap }) {
             ))}
             {records.length === 0 && <div className="empty">No games yet.</div>}
           </div>
-          <div className="hint">
+          <details className="how"><summary>How it works</summary>
             The top {RECORD_COUNT} single-night {mode === 'hcp' ? 'scores vs target' : 'raw scores'} of all time
             {scope === 'city' ? ` (a city’s night is its players’ ${mode === 'hcp' ? 'average' : 'total'}, with at least ${MIN_CITY_PLAYERS} of them playing)` : ''}.
             {scope === 'ind' && mode === 'hcp' ? ' New players (under 5 games) are left out, as for the nightly winner.' : ''}
             {' '}Partial games don’t count.
-          </div>
+          </details>
         </div>
         ) : (
         <div className="pad">
@@ -154,12 +164,14 @@ export default function StandingsView({ couches, ratingMap }) {
             ))}
             {table.length === 0 && <div className="empty">No games in this period yet.</div>}
           </div>
-          <div className="hint">
+          <div className="hint">{mode === 'hcp' ? 'Handicapped: how far you beat your target.' : 'Straight Up: highest score wins.'}</div>
+          <details className="how"><summary>How it works</summary>
             Each night: 1st = 🥇 3 pts, 2nd = 🥈 2 pts, 3rd = 🥉 1 pt{mode === 'hcp' ? ', ranked by score vs target' : ', ranked by raw score'}
             {scope === 'city' ? (mode === 'hcp' ? ' (cities use their players’ average)' : ' (cities use their players’ total)') : ''}.
             {' '}A night counts when at least {MIN_FOR_MEDALS[scope]} {scope === 'ind' ? 'players' : 'cities'} played.
             {scope === 'ind' && mode === 'hcp' ? ' New players (under 5 games) don’t earn medals yet.' : ''}
-          </div>
+            {mode === 'hcp' ? ' Your target comes from your recent games and who you’re playing with.' : ''}
+          </details>
         </div>
         )}
     </div>

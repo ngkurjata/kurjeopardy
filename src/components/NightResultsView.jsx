@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { FEATURES } from '../features.js';
 import { dayResults, CITY_NAMES } from '../model.js';
 import { nightRanking, MIN_FOR_MEDALS } from '../medals.js';
-import { Avatar, fmtDate, fmtIdx, fmtScore, idxColor, localToday, Ico } from './shared.jsx';
+import { Avatar, fmtDate, nightName, fmtIdx, fmtScore, idxColor } from './shared.jsx';
 
 const SORT_KEY = 'kurjeopardy.resultsSort';
 const loadSort = () => { try { return localStorage.getItem(SORT_KEY) === 'pure' ? 'pure' : 'hcp'; } catch { return 'hcp'; } };
@@ -74,8 +74,7 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
           <div className="night-nav">
             <button className="nn-arrow" aria-label="Previous night" disabled={di <= 0} onClick={() => onDate(allDates[di - 1])}>‹</button>
             <div className="nn-mid">
-              <div className="nn-date">{date === localToday() ? 'Tonight' : fmtDate(date)}</div>
-              <div className="nn-sub">Daily results</div>
+              <div className="nn-date">{nightName(date)}</div>
             </div>
             <button className="nn-arrow" aria-label="Next night" disabled={di < 0 || di >= allDates.length - 1}
               onClick={() => onDate(allDates[di + 1])}>›</button>
@@ -83,43 +82,36 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
         ) : (
           <div className="lfg-title">{fmtDate(date).replace(/, \d{4}$/, '')}<span>Game night results</span></div>
         )}
-        {onEdit && res.length + partial.length > 0 && (
-          <div style={{ textAlign: 'right', margin: '-4px 2px 8px' }}>
-            <button className="pp" style={{ fontSize: 11, padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-              onClick={() => onEdit(date)}>{Ico.pencil} Edit this night</button>
-          </div>
-        )}
 
         {res.length > 0 && <>
-          <div className="wb-head">Handicapped Winners</div>
-          <div className="wb-grid">
+          <div className="wb-head">Handicapped Winners<span>most over target</span></div>
+          <div className={`wb-grid${enoughCities ? '' : ' one'}`}>
             <WinnerBox title="Player" names={hcpPlayers.map(r => r.name)}
               value={hcpBest == null ? '' : fmtIdx(hcpBest)}
               valueColor={hcpBest == null ? undefined : idxColor(hcpBest)}
               note={hcpPlayers.length === 0 ? 'no eligible players yet'
                 : newAhead.length ? `${newAhead.join(', ')} higher but new (under 5 games)` : null} />
-            <WinnerBox title="City" names={hcpCities.map(c => CITY_NAMES[c.key] || c.key)}
+            {enoughCities && <WinnerBox title="City" names={hcpCities.map(c => CITY_NAMES[c.key] || c.key)}
               value={hcpCities.length ? fmtIdx(hcpCities[0].value) : ''}
-              valueColor={hcpCities.length ? idxColor(hcpCities[0].value) : undefined}
-              note={enoughCities ? null : `needs ${MIN_FOR_MEDALS.city} cities`} />
+              valueColor={hcpCities.length ? idxColor(hcpCities[0].value) : undefined} />}
           </div>
-          <div className="wb-head">Straight Up Winners</div>
-          <div className="wb-grid">
+          <div className="wb-head">Straight Up Winners<span>highest score</span></div>
+          <div className={`wb-grid${enoughCities ? '' : ' one'}`}>
             <WinnerBox title="Player" names={purePlayers.map(r => r.name)} value={purePlayers[0]?.score} />
-            <WinnerBox title="City" names={pureCities.map(c => CITY_NAMES[c.key] || c.key)}
-              value={pureCities.length ? fmtScore(pureCities[0].value) : ''} note={enoughCities ? null : `needs ${MIN_FOR_MEDALS.city} cities`} />
+            {enoughCities && <WinnerBox title="City" names={pureCities.map(c => CITY_NAMES[c.key] || c.key)}
+              value={pureCities.length ? fmtScore(pureCities[0].value) : ''} />}
           </div>
         </>}
 
         {res.length + partial.length > 0 && <>
           <div className="card res-list">
             <div className="res-row res-head">
-              <div className="res-name res-sortlabel">Sort by</div>
+              <div className="res-name res-sortlabel">Everyone</div>
               {/* The column headers are the sort buttons. */}
               <button className={`res-sortbtn ${sort === 'pure' ? 'on' : ''}`} aria-pressed={sort === 'pure'}
                 onClick={() => setSort('pure')}>Score</button>
               <button className={`res-sortbtn ${sort === 'hcp' ? 'on' : ''}`} aria-pressed={sort === 'hcp'}
-                onClick={() => setSort('hcp')}>Hcp</button>
+                onClick={() => setSort('hcp')}>Vs target</button>
             </div>
             {rows.map((r, i) => (
               <div className="res-row" key={`${r.name}:${i}`}>
@@ -157,10 +149,12 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
         {res.length === 0 && partial.length === 0 && <div className="empty">No scores for this night yet.</div>}
 
         {onDone && <button className="big-btn" onClick={onDone}>See standings</button>}
-        <div className="hint" style={{ marginBottom: 20 }}>
-          Someone say something close?{' '}
-          <span style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={onRuling}>Ask for a ruling</span>
-        </div>
+        {res.length + partial.length > 0 && (
+          <div className="res-actions">
+            <button className="pp" onClick={onRuling}>⚖️ Ask for a ruling</button>
+            {onEdit && <button className="pp" onClick={() => onEdit(date)}>✏️ Fix a score</button>}
+          </div>
+        )}
       </div>
     </div>
   );
