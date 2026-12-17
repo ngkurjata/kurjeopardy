@@ -48,10 +48,13 @@ After a submit, the app goes straight to that night's results.
 - `viewer.js`: who is on this device, and player ordering.
 - `draft.js`: saves an unfinished game on the phone.
 - `wakeLock.js`: keeps the screen on while the Play tab is open (lets go after 60 minutes without a tap).
+- `freshen.js`: when the app comes back into view, reloads for a new day or version, otherwise re-reads scores.
 - `version.js`: the version number in the header.
 - `features.js`: on/off switches for old features.
 - `live.js`, `ghost.js`: the switched-off live game and ghost race.
 - `data.js`: old bundled score history. Not imported; the app reads Supabase.
+
+**Installable app:** `public/` holds the manifest and icons, and `index.html` links them. There's no service worker, on purpose: the app needs the internet anyway, and a cache could leave phones on old versions.
 
 ## Scoring rules
 

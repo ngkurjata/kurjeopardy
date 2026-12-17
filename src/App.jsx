@@ -5,6 +5,7 @@ import { fetchGames, fetchPlayers, fetchRulings } from './db.js';
 import { getMe, setMe as saveMe } from './viewer.js';
 import { FEATURES } from './features.js';
 import { APP_VERSION } from './version.js';
+import { useFreshen } from './freshen.js';
 import WhoAreYouModal from './components/WhoAreYouModal.jsx';
 import StandingsView from './components/StandingsView.jsx';
 import EntryView from './components/EntryView.jsx';
@@ -51,6 +52,7 @@ export default function App() {
   }, []);
 
   useEffect(() => { reload(); }, []);
+  useFreshen(!!editTarget || tab === 'rulings', reload);
 
   // Open rulings, for the badge on the Rulings tab. Polled, refreshed when the
   // app comes back into view, and updated whenever the Rulings screen loads.
