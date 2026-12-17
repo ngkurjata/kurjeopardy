@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { FEATURES } from '../features.js';
 import { dayResults, CITY_NAMES } from '../model.js';
 import { nightRanking, MIN_FOR_MEDALS } from '../medals.js';
-import { Avatar, fmtDate, fmtIdx, idxColor, localToday, Ico } from './shared.jsx';
+import { Avatar, fmtDate, fmtIdx, fmtScore, idxColor, localToday, Ico } from './shared.jsx';
 
 const SORT_KEY = 'kurjeopardy.resultsSort';
 const loadSort = () => { try { return localStorage.getItem(SORT_KEY) === 'pure' ? 'pure' : 'hcp'; } catch { return 'hcp'; } };
@@ -107,7 +107,7 @@ export default function NightResultsView({ date, couches, ratingMap, onRuling, o
           <div className="wb-grid">
             <WinnerBox title="Player" names={purePlayers.map(r => r.name)} value={purePlayers[0]?.score} />
             <WinnerBox title="City" names={pureCities.map(c => CITY_NAMES[c.key] || c.key)}
-              value={pureCities[0]?.value.toFixed(1)} note={enoughCities ? null : `needs ${MIN_FOR_MEDALS.city} cities`} />
+              value={pureCities.length ? fmtScore(pureCities[0].value) : ''} note={enoughCities ? null : `needs ${MIN_FOR_MEDALS.city} cities`} />
           </div>
         </>}
 

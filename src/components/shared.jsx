@@ -20,6 +20,8 @@ export function fmtIdx(v) {
   const s = Math.abs(r).toFixed(1);
   return r > 0 ? `+${s}` : r < 0 ? `-${s}` : '0.0';
 }
+// A raw score: whole numbers as is, anything else to one decimal.
+export const fmtScore = v => (Number.isInteger(+(+v).toFixed(6)) ? String(Math.round(v)) : (+v).toFixed(1));
 // Green for at/above expectation, red for below.
 export const idxColor = v => v >= 0 ? 'var(--green)' : 'var(--red)';
 

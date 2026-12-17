@@ -12,6 +12,8 @@ export const nightCounts = (rows, scope) => rows.length >= MIN_FOR_MEDALS[scope]
 
 // One night's ranking: [{ key, value, place, sub }], best first.
 // scope: 'ind' | 'city'   mode: 'pure' | 'hcp'
+// A city's straight-up value is the total of its players' scores; its
+// handicapped value is their average score vs target.
 export function nightRanking(date, couches, ratingMap, scope, mode) {
   const res = dayResults(date, couches, ratingMap);
   let rows;
@@ -29,7 +31,7 @@ export function nightRanking(date, couches, ratingMap, scope, mode) {
       if (r.final != null) { b.fjMarked++; if (r.final) b.fjRight++; }
     }
     rows = Object.entries(by).map(([city, b]) => ({
-      key: city, value: b.sum / b.n, players: b.n, fjRight: b.fjRight, fjMarked: b.fjMarked,
+      key: city, value: mode === 'pure' ? b.sum : b.sum / b.n, players: b.n, fjRight: b.fjRight, fjMarked: b.fjMarked,
     }));
   }
   rows.sort((a, b) => b.value - a.value);

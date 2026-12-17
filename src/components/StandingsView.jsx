@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { CITY_NAMES } from '../model.js';
 import { FEATURES } from '../features.js';
 import { nightRanking, medalTable, nightCounts, finalCounts, MIN_FOR_MEDALS } from '../medals.js';
-import { Avatar, localToday, fmtDate, fmtIdx, idxColor } from './shared.jsx';
+import { Avatar, localToday, fmtDate, fmtIdx, fmtScore, idxColor } from './shared.jsx';
 
 const FJ = FEATURES.finalJeopardy;
 // Single nights live on the Results tab; Standings is the medal tables.
@@ -113,7 +113,7 @@ export default function StandingsView({ couches, ratingMap }) {
                 </div>
                 <div className={`rec-val${r.place === 1 ? ' top' : ''}`}
                   style={mode === 'hcp' ? { color: idxColor(r.value) } : undefined}>
-                  {mode === 'hcp' ? fmtIdx(r.value) : scope === 'city' ? r.value.toFixed(1) : r.value}
+                  {mode === 'hcp' ? fmtIdx(r.value) : fmtScore(r.value)}
                 </div>
               </div>
             ))}
@@ -121,7 +121,7 @@ export default function StandingsView({ couches, ratingMap }) {
           </div>
           <div className="hint">
             The top {RECORD_COUNT} single-night {mode === 'hcp' ? 'scores vs target' : 'raw scores'} of all time
-            {scope === 'city' ? ` (a city’s night is its players’ average, with at least ${MIN_CITY_PLAYERS} of them playing)` : ''}.
+            {scope === 'city' ? ` (a city’s night is its players’ ${mode === 'hcp' ? 'average' : 'total'}, with at least ${MIN_CITY_PLAYERS} of them playing)` : ''}.
             {scope === 'ind' && mode === 'hcp' ? ' New players (under 5 games) are left out, as for the nightly winner.' : ''}
             {' '}Partial games don’t count.
           </div>
@@ -156,7 +156,7 @@ export default function StandingsView({ couches, ratingMap }) {
           </div>
           <div className="hint">
             Each night: 1st = 🥇 3 pts, 2nd = 🥈 2 pts, 3rd = 🥉 1 pt{mode === 'hcp' ? ', ranked by score vs target' : ', ranked by raw score'}
-            {scope === 'city' ? ' (cities use their players’ average)' : ''}.
+            {scope === 'city' ? (mode === 'hcp' ? ' (cities use their players’ average)' : ' (cities use their players’ total)') : ''}.
             {' '}A night counts when at least {MIN_FOR_MEDALS[scope]} {scope === 'ind' ? 'players' : 'cities'} played.
           </div>
         </div>
