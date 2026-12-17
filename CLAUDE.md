@@ -1,0 +1,89 @@
+# Kurjeopardy
+
+The Kurjata family's Jeopardy score app. Family members in three cities watch the show, log their scores on their phones, and compete in nightly results and standings. Owner: Nate.
+
+## Rules for working here
+
+1. **Never push to `main` without Nate's approval.** A push to `main` auto-deploys to https://kurjeopardy.vercel.app. Work on a branch, show a preview first (a Vercel preview link from the branch is ideal), and push to `main` only when he says "deploy".
+2. **Database changes: give Nate SQL to paste into the Supabase SQL Editor.** Don't run it yourself, through any tool. The Supabase project is `kurjeopardy`.
+3. **Keep unused old features in the code** (live game, partial games, Final round). They are switched off on purpose in `src/features.js`. Don't delete them or tidy them away.
+
+Give Nate clear, step-by-step instructions when he has something to do.
+
+## Stack
+
+- Vite 5, React 18, plain JavaScript, one stylesheet (`src/styles.css`). Phone-first, max width 520px.
+- Supabase through `@supabase/supabase-js`. No logins: each device remembers who is using it.
+- Env vars: `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (see `.env.example`). Never commit `.env` or `SupabasePW.txt`.
+- Assume local and preview builds use the real database unless you have checked. Don't save, edit or delete test scores there, or vote on rulings.
+
+```
+npm install
+npm run dev
+npm run build                  # run before showing a preview
+node scripts/check-ghost.mjs   # checks for the ghost math; the only tests
+```
+
+## Screens (bottom tabs, in `src/App.jsx`)
+
+| Tab | File in `src/components/` | What it does |
+|---|---|---|
+| Play (home) | `EntryView.jsx` | Pick players, tap scores, submit. Also edits or deletes a past night. |
+| Results | `NightResultsView.jsx` | One night: winner boxes and a sortable list. |
+| Standings | `StandingsView.jsx` | Medal tables by week, month, year, all time; plus Records. |
+| Rulings | `RulingsView.jsx` | Family votes on disputed answers. |
+
+After a submit, the app asks "Need any rulings?" and then shows that night's results.
+
+## Other files in `src/`
+
+- `model.js`: ratings, targets, nightly results, city teams. Also holds older standings functions that no screen uses.
+- `medals.js`: nightly rankings and medal tables.
+- `targets.js`: target scores shown during play.
+- `db.js`: all Supabase calls, except live games (`live.js`).
+- `viewer.js`: who is on this device, and player ordering.
+- `draft.js`: saves an unfinished game on the phone.
+- `features.js`: on/off switches for old features.
+- `live.js`, `ghost.js`: the switched-off live game and ghost race.
+- `data.js`: old bundled score history. Not imported; the app reads Supabase.
+
+## Scoring rules
+
+**Standings**
+- Medal table: 1st = 3 points, 2nd = 2, 3rd = 1. Ties share a place (1, 1, 3).
+- A night counts for players with 3+ players, and for cities with 2+ cities.
+
+**Two views**
+- Straight Up: raw score.
+- Handicapped: score minus target. The target comes from the player's last 20 games and who shared their couch. It uses ratings from before that night.
+- Handicapped winners leave out players with under 5 games. The code applies this to the Results winner box and Records, but **not** to the Standings medal table (`medalTable` in `medals.js`), where new players can still earn medals. Ask Nate before changing that.
+
+**Cities are fixed teams**, whatever couch or city someone played from (`CITY_TEAM` in `model.js`):
+- Prince George (PG): Naomi, Stevie
+- West Kelowna (WK): Nate, Kirsten, Eberley, Helena
+- Dawson Creek (DC): everyone else, including Kevin
+
+Straight Up city score = total of its players' scores. Handicapped city score = their average.
+
+**Records** (under Standings): top 10 single nights, with ties for a place included. A city night needs 2+ of its players.
+
+**Rulings**: a family vote that can only add +1 to the player's score for that night. First side to 3 votes wins; otherwise whoever is ahead after 24 hours, and a tie is a no. You can't vote on your own.
+
+## Database
+
+- `games`: one row per player per night (`date`, `couch_id`, `player`, `city`, `score`, optional `final_correct`, `partial`). A couch is a group who played on one screen.
+- `players`: `name`, `city`.
+- `rulings`, `ruling_votes`: set up by `rulings_setup.sql`.
+- `live_games`, `live_scores`, `live_events`, `live_round_starts`: for the switched-off live game.
+- Functions: `replace_day` (edit a night in one transaction), `resolve_ruling`, `live_bump`, `live_start_round`.
+
+Only the rulings SQL is in the repo. Everything else exists only in Supabase, so check the real definition before writing SQL that changes it.
+
+## Easy to get wrong
+
+- `PLAYER_CITY` is not the team list. It sets the city saved on each row (it still has Kevin as WK). Scoring uses `teamOf()` / `CITY_TEAM`.
+- A player added in the app always scores for Dawson Creek, whichever city is picked, until added to `CITY_TEAM`.
+- Build dates from the local clock (`localToday()`), never `toISOString()`, which can shift the day.
+- The 3-vote and 24-hour ruling limits are in both `RulingsView.jsx` and `resolve_ruling()`. Change them together.
+- Partial games still in the data stay out of ratings, medals and records, even with the switch off.
+- Supabase returns at most 1000 rows per request; `fetchGames()` pages through them.
