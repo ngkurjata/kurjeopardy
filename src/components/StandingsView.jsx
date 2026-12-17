@@ -2,14 +2,18 @@ import { useState, useMemo } from 'react';
 import { CITY_NAMES } from '../model.js';
 import { FEATURES } from '../features.js';
 import { nightRanking, medalTable, nightCounts, finalCounts, MIN_FOR_MEDALS } from '../medals.js';
-import { Avatar, localToday } from './shared.jsx';
+import { Avatar, localToday, fmtDate, fmtIdx, idxColor } from './shared.jsx';
 
 const FJ = FEATURES.finalJeopardy;
 // Single nights live on the Results tab; Standings is the medal tables.
 const PERIODS = [
   { id: 'week', label: 'Week' }, { id: 'month', label: 'Month' },
   { id: 'year', label: 'Year' }, { id: 'all', label: 'All time' },
+  { id: 'records', label: 'Records' },
 ];
+const RECORD_COUNT = 10;
+// A city record needs at least this many of its players on the night.
+const MIN_CITY_PLAYERS = 2;
 
 function ymd(dt) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -21,7 +25,28 @@ function periodStart(id) {
   if (id === 'year') return ymd(new Date(t.getFullYear(), 0, 1));
   return '0000-00-00';
 }
-const PERIOD_TITLE = { week: 'This week', month: 'This month', year: 'This year', all: 'All time' };
+const PERIOD_TITLE = { week: 'This week', month: 'This month', year: 'This year', all: 'All time', records: 'Best single nights' };
+
+// All-time best single nights: [{ key, date, value, players?, place }], best first.
+// Handicapped player records leave out new players (under 5 games), the same
+// rule as the nightly handicapped winner. Partial games never count.
+// City records only count nights with 2+ players from that city.
+function recordNights(dates, couches, ratingMap, scope, mode) {
+  const out = [];
+  for (const d of dates) {
+    for (const r of nightRanking(d, couches, ratingMap, scope, mode)) {
+      if (scope === 'ind' && mode === 'hcp' && r.provisional) continue;
+      if (scope === 'city' && r.players < MIN_CITY_PLAYERS) continue;
+      out.push({ key: r.key, date: d, value: r.value, players: r.players });
+    }
+  }
+  out.sort((a, b) => b.value - a.value || a.date.localeCompare(b.date));
+  // Competition ranking: equal values share a place.
+  out.forEach((r, i) => {
+    r.place = i > 0 && Math.abs(r.value - out[i - 1].value) < 1e-9 ? out[i - 1].place : i + 1;
+  });
+  return out.filter(r => r.place <= RECORD_COUNT);
+}
 
 function Badge({ scope, k }) {
   return scope === 'ind'
@@ -34,7 +59,10 @@ export default function StandingsView({ couches, ratingMap }) {
   const [mode, setMode] = useState('hcp');    // pure | hcp
   const [period, setPeriod] = useState('week');
   const allDates = useMemo(() => [...new Set(couches.map(c => c.date))].sort(), [couches]);
+  const records = useMemo(() => (period === 'records' ? recordNights(allDates, couches, ratingMap, scope, mode) : []),
+    [period, allDates, couches, ratingMap, scope, mode]);
   const periodDates = useMemo(() => {
+    if (period === 'records') return [];
     const from = periodStart(period), to = localToday();
     return allDates.filter(d => d >= from && d <= to);
   }, [period, allDates]);
@@ -66,6 +94,39 @@ export default function StandingsView({ couches, ratingMap }) {
         </div>
       </div>
 
+        {period === 'records' ? (
+        <div className="pad">
+          <div className="section-title">{PERIOD_TITLE.records}</div>
+          <div className="card rec-table">
+            <div className="rec-row rec-head">
+              <div className="mt-name">{scope === 'ind' ? 'Player' : 'City'}</div>
+              <div className="rec-val">{mode === 'hcp' ? 'Hcp' : 'Score'}</div>
+            </div>
+            {records.map(r => (
+              <div className="rec-row" key={`${r.key}:${r.date}`}>
+                <div className="mt-name">
+                  <span className={`mt-rank r${r.place}`}>{r.place}</span>
+                  <Badge scope={scope} k={r.key} />
+                  <span className="mt-nm">{nameOf(r.key)}<span className="mt-nights">
+                    {fmtDate(r.date)}{scope === 'city' ? ` · ${r.players} player${r.players === 1 ? '' : 's'}` : ''}
+                  </span></span>
+                </div>
+                <div className={`rec-val${r.place === 1 ? ' top' : ''}`}
+                  style={mode === 'hcp' ? { color: idxColor(r.value) } : undefined}>
+                  {mode === 'hcp' ? fmtIdx(r.value) : scope === 'city' ? r.value.toFixed(1) : r.value}
+                </div>
+              </div>
+            ))}
+            {records.length === 0 && <div className="empty">No games yet.</div>}
+          </div>
+          <div className="hint">
+            The top {RECORD_COUNT} single-night {mode === 'hcp' ? 'scores vs target' : 'raw scores'} of all time
+            {scope === 'city' ? ` (a city’s night is its players’ average, with at least ${MIN_CITY_PLAYERS} of them playing)` : ''}.
+            {scope === 'ind' && mode === 'hcp' ? ' New players (under 5 games) are left out, as for the nightly winner.' : ''}
+            {' '}Partial games don’t count.
+          </div>
+        </div>
+        ) : (
         <div className="pad">
           <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span>{PERIOD_TITLE[period]}</span>
@@ -99,6 +160,7 @@ export default function StandingsView({ couches, ratingMap }) {
             {' '}A night counts when at least {MIN_FOR_MEDALS[scope]} {scope === 'ind' ? 'players' : 'cities'} played.
           </div>
         </div>
+        )}
     </div>
   );
 }
