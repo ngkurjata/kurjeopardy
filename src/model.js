@@ -45,6 +45,13 @@ export const PLAYER_CITY = {
   Jonny: 'DC', Julia: 'DC', Jackie: 'DC', Paul: 'DC', Carmen: 'DC', Beckett: 'DC',
   Naomi: 'PG', Stevie: 'PG', Nate: 'WK', Eberley: 'WK', Kirsten: 'WK', Helena: 'WK', Kevin: 'WK'
 };
+// City teams for scoring: fixed by player, not by where the game was played.
+// Anyone not listed plays for Dawson Creek.
+export const CITY_TEAM = {
+  Naomi: 'PG', Stevie: 'PG',
+  Nate: 'WK', Kirsten: 'WK', Eberley: 'WK', Helena: 'WK',
+};
+export const teamOf = name => CITY_TEAM[name] || 'DC';
 export const ALL_PLAYERS = ['Jonny', 'Nate', 'Stevie', 'Naomi', 'Eberley', 'Kirsten', 'Julia',
   'Helena', 'Jackie', 'Paul', 'Carmen', 'Beckett', 'Kevin'];
 export const MIN_GAMES = 5;
@@ -148,7 +155,7 @@ export function dayResults(date, couches, ratingMap, includePartial = false) {
       // Index = raw points above/below target, in the same units as the score.
       const index = p.score - expected;
       out.push({
-        name: p.name, city: p.city, score: p.score, size: n,
+        name: p.name, city: teamOf(p.name), score: p.score, size: n,
         expected, index, provisional: r.provisional, games: r.games, partial: !!c.partial,
         final: typeof p.final === 'boolean' ? p.final : null, // Final Jeopardy right/wrong, if marked
       });

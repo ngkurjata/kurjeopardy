@@ -1,4 +1,4 @@
-import { dayResults } from './model.js';
+import { dayResults, teamOf } from './model.js';
 
 // Olympic-style medal tables. Every game night ranks players (or cities)
 // either "pure" (raw score) or "handicapped" (score vs target). 1st/2nd/3rd
@@ -51,7 +51,7 @@ export function finalCounts(dates, couches, scope) {
   for (const c of couches) {
     if (!want.has(c.date) || c.partial) continue;
     for (const p of c.players) {
-      const k = scope === 'ind' ? p.name : p.city;
+      const k = scope === 'ind' ? p.name : teamOf(p.name);
       out[k] = (out[k] || 0) + (p.final === true ? 1 : 0);
     }
   }
