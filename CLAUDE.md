@@ -4,7 +4,9 @@ The Kurjata family's Jeopardy score app. Family members in three cities watch th
 
 ## Rules for working here
 
-1. **Never push to `main` without Nate's approval.** A push to `main` auto-deploys to https://kurjeopardy.vercel.app. Work on a branch, show a preview first (a Vercel preview link from the branch is ideal), and push to `main` only when he says "deploy".
+1. **Deploy automatically.** When Nate asks for a change, make it, test it, and push it to `main` without waiting for approval or showing a preview (his decision, Dec 17 2026). A push to `main` auto-deploys to https://kurjeopardy.vercel.app. If a request is unclear, or a change could lose or alter saved scores, ask first.
+   - **With every deploy, add 1 to `APP_VERSION` in `src/version.js`**, put `(vXXX)` at the end of the commit message, and tell Nate which version has the change. The number shows in the app header.
+   - If a change needs SQL, give Nate the SQL first and deploy after he says it has run, unless the app works fine without it.
 2. **Database changes: give Nate SQL to paste into the Supabase SQL Editor.** Don't run it yourself, through any tool. The Supabase project is `kurjeopardy`.
 3. **Keep unused old features in the code** (live game, partial games, Final round). They are switched off on purpose in `src/features.js`. Don't delete them or tidy them away.
 
@@ -20,7 +22,7 @@ Give Nate clear, step-by-step instructions when he has something to do.
 ```
 npm install
 npm run dev
-npm run build                  # run before showing a preview
+npm run build                  # run before every deploy; if installs are blocked, bundle with esbuild instead and say so
 node scripts/check-ghost.mjs   # checks for the ghost math; the only tests
 ```
 
@@ -43,6 +45,7 @@ After a submit, the app asks "Need any rulings?" and then shows that night's res
 - `db.js`: all Supabase calls, except live games (`live.js`).
 - `viewer.js`: who is on this device, and player ordering.
 - `draft.js`: saves an unfinished game on the phone.
+- `version.js`: the version number in the header.
 - `features.js`: on/off switches for old features.
 - `live.js`, `ghost.js`: the switched-off live game and ghost race.
 - `data.js`: old bundled score history. Not imported; the app reads Supabase.

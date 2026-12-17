@@ -3,6 +3,7 @@ import { fmtDate, Ico } from './components/shared.jsx';
 import { buildRatingMap, ALL_PLAYERS, PLAYER_CITY } from './model.js';
 import { fetchGames, fetchPlayers, fetchRulings } from './db.js';
 import { getMe, setMe as saveMe } from './viewer.js';
+import { APP_VERSION } from './version.js';
 import WhoAreYouModal from './components/WhoAreYouModal.jsx';
 import StandingsView from './components/StandingsView.jsx';
 import EntryView from './components/EntryView.jsx';
@@ -107,7 +108,7 @@ export default function App() {
       <>
         <header>
           <div className="wordmark"><span className="kur">KUR</span><span className="jeop">JEOPARDY</span></div>
-          <div className="tagline">The Kurjata Family League</div>
+          <div className="tagline">The Kurjata Family League<span className="ver">v{APP_VERSION}</span></div>
         </header>
         <div className="scroll" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div className="empty">Loading Kurjeopardy…</div>
@@ -121,7 +122,7 @@ export default function App() {
       <>
         <header>
           <div className="wordmark"><span className="kur">KUR</span><span className="jeop">JEOPARDY</span></div>
-          <div className="tagline">The Kurjata Family League</div>
+          <div className="tagline">The Kurjata Family League<span className="ver">v{APP_VERSION}</span></div>
         </header>
         <EntryView
           key={editTarget.date}
@@ -148,7 +149,7 @@ export default function App() {
     <>
       <header>
         <div className="wordmark"><span className="kur">KUR</span><span className="jeop">JEOPARDY</span></div>
-        <div className="tagline">The Kurjata Family League</div>
+        <div className="tagline">The Kurjata Family League<span className="ver">v{APP_VERSION}</span></div>
       </header>
 
       {tab === 'board' && <StandingsView couches={couches} ratingMap={ratingMap} />}
